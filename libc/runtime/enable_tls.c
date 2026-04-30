@@ -31,11 +31,13 @@
 #include "libc/intrin/maps.h"
 #include "libc/intrin/weaken.h"
 #include "libc/macros.h"
+#include "libc/isystem/stdalign.h"
 #include "libc/nt/files.h"
 #include "libc/nt/process.h"
 #include "libc/nt/runtime.h"
 #include "libc/nt/synchronization.h"
 #include "libc/nt/thread.h"
+#include "libc/nt/struct/teb.h"
 #include "libc/runtime/internal.h"
 #include "libc/runtime/runtime.h"
 #include "libc/runtime/syslib.internal.h"
@@ -283,8 +285,12 @@ textstartup void __enable_tls(void) {
   _pthread_list = &_pthread_static.list;
 
   // ask the operating system to change the x86 segment register
-  if (IsWindows())
-    __tls_index = TlsAlloc();
+  if (IsWindows()) {
+    unsigned int tls_index = TlsAlloc();
+    npassert(tls_index != kNtTlsOutOfIndexes &&
+             tls_index < ARRAYLEN((struct NtTeb){}.TlsSlots));
+    __tls_index = tls_index;
+  }
 #ifdef __aarch64__
   // reserve a pthread tsd slot, so cosmo_dlopen() can stop trusting x28
   if (IsXnuSilicon() && __syslib->__version >= 11) {
