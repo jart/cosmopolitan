@@ -365,6 +365,7 @@ include tool/net/BUILD.mk
 include tool/viz/BUILD.mk
 include tool/BUILD.mk
 include net/turfwar/BUILD.mk
+include net/mp3tomidi/BUILD.mk
 include test/libc/tinymath/BUILD.mk
 include test/libc/intrin/BUILD.mk
 include test/libc/mem/BUILD.mk
