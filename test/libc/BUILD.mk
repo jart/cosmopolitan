@@ -4,6 +4,7 @@
 .PHONY:		o/$(MODE)/test/libc
 o/$(MODE)/test/libc:					\
 		o/$(MODE)/test/libc/calls		\
+		o/$(MODE)/test/libc/dlopen		\
 		o/$(MODE)/test/libc/fmt			\
 		o/$(MODE)/test/libc/intrin		\
 		o/$(MODE)/test/libc/log			\

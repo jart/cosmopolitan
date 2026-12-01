@@ -91,8 +91,47 @@
 
 #define HELPER \
   "#include <dlfcn.h>\n\
+#include <pthread.h>\n\
+#include <semaphore.h>\n\
 #include <stdio.h>\n\
 #include <stdlib.h>\n\
+struct thread {\n\
+  void *tp; /* what cosmo installs as thread pointer to call host code */\n\
+  pthread_t th;\n\
+  sem_t ready, done;\n\
+};\n\
+static void *tp(void) {\n\
+  void *p;\n\
+#ifdef __x86_64__\n\
+  __asm__ volatile(\"mov\\t%%fs:0,%0\" : \"=r\"(p));\n\
+#else\n\
+  __asm__ volatile(\"mrs\\t%0,tpidr_el0\" : \"=r\"(p));\n\
+#endif\n\
+  return p;\n\
+}\n\
+static void *park(void *arg) {\n\
+  struct thread *t = arg;\n\
+  t->tp = tp();\n\
+  sem_post(&t->ready);\n\
+  sem_wait(&t->done);\n\
+  return 0;\n\
+}\n\
+static struct thread *thread_new(void) {\n\
+  struct thread *t = calloc(1, sizeof(*t));\n\
+  if (!t)\n\
+    return 0;\n\
+  sem_init(&t->ready, 0, 0);\n\
+  sem_init(&t->done, 0, 0);\n\
+  if (pthread_create(&t->th, 0, park, t))\n\
+    return free(t), (struct thread *)0;\n\
+  sem_wait(&t->ready);\n\
+  return t;\n\
+}\n\
+static void thread_free(struct thread *t) {\n\
+  sem_post(&t->done);\n\
+  pthread_join(t->th, 0);\n\
+  free(t);\n\
+}\n\
 int main(int argc, char **argv, char **envp) {\n\
   char *ep;\n\
   long addr;\n\
@@ -110,6 +149,9 @@ int main(int argc, char **argv, char **envp) {\n\
       dlsym,\n\
       dlclose,\n\
       dlerror,\n\
+      thread_new,\n\
+      thread_free,\n\
+      tp(),\n\
   });\n\
 }\n"
 
@@ -123,13 +165,21 @@ struct Loaded {
 struct {
   atomic_uint once;
   bool is_supported;
-  struct CosmoTib *tib;
+  void *tib;  // host thread pointer of the thread that ran the helper
   void *(*dlopen)(const char *, int);
   void *(*dlsym)(void *, const char *);
   int (*dlclose)(void *);
   char *(*dlerror)(void);
+  void **(*thread_new)(void);     // returns host thread, at its pointer
+  void (*thread_free)(void **);
+  void **spawner;                 // host thread that makes the others
+  pthread_mutex_t spawn_lock;
+  pthread_key_t key;
   jmp_buf jb;
 } __foreign;
+
+// host thread pointer that this thread calls host code with
+static _Thread_local void *foreign_tp;
 
 long __sysv2nt14();
 long foreign_tramp();
@@ -286,6 +336,10 @@ wontreturn dontinstrument static void foreign_helper(void **p) {
   __foreign.dlsym = p[1];
   __foreign.dlclose = p[2];
   __foreign.dlerror = p[3];
+  __foreign.thread_new = p[4];
+  __foreign.thread_free = p[5];
+  __foreign.tib = p[6];  // the helper reads it, since fixupobj rewrites
+                         // our reads of tpidr_el0 to read x28 instead
   _longjmp(__foreign.jb, 1);
 }
 
@@ -494,9 +548,6 @@ static uint8_t *movimm(uint8_t p[static 16], int reg, uint64_t val) {
 static void *foreign_thunk_sysv(void *func) {
   uint8_t *code, *p;
 #ifdef __x86_64__
-  // it is no longer needed
-  if (1)
-    return func;
   // movabs $func,%rax
   // movabs $foreign_tramp,%r10
   // jmp *%r10
@@ -556,7 +607,7 @@ dontinline static bool foreign_compile(char exe[hasatleast PATH_MAX]) {
   strlcat(exe, "/.cosmo/", PATH_MAX);
   if (mkdir(exe, 0755) && errno != EEXIST)
     return false;
-  strlcat(exe, "dlopen-helper", PATH_MAX);
+  strlcat(exe, "dlopen-helper-2", PATH_MAX);
 
   // skip build if helper exists and this program is older
   bool helper_exe_exists;
@@ -625,6 +676,7 @@ dontinline static bool foreign_compile(char exe[hasatleast PATH_MAX]) {
       "-o",
       tmp,
       IsLinux() ? "-Wl,-z,execstack" : "-DIGNORE",
+      "-pthread",
       IsNetbsd() ? 0 : "-ldl",
       0,
   };
@@ -651,6 +703,60 @@ dontinline static bool foreign_compile(char exe[hasatleast PATH_MAX]) {
   return true;
 }
 
+// copies the stack arguments that foreign_tramp() passes on: 256 bytes
+// above its caller, or fewer if the caller's thread stack ends sooner
+dontinstrument void __foreign_copyargs(char *dst, const char *src) {
+  size_t n = 256;
+  struct PosixThread *pt = (struct PosixThread *)__get_tls()->tib_pthread;
+  if (pt && pt->pt_attr.__stackaddr) {
+    const char *top =
+        (const char *)pt->pt_attr.__stackaddr + pt->pt_attr.__stacksize;
+    if (src < top && top - src < n)
+      n = top - src;
+  }
+  memcpy(dst, src, n);
+}
+
+// calls host function with host thread `tp`, through foreign_tramp()
+static void *foreign_call_as(void *tp, void *func, void *arg) {
+  void *res, *old = foreign_tp;
+  foreign_tp = tp;
+  res = ((void *(*)(void *))func)(arg);
+  foreign_tp = old;
+  return res;
+}
+
+// gives back the host thread of a thread that exits
+static void foreign_release(void *host) {
+  pthread_mutex_lock(&__foreign.spawn_lock);
+  foreign_call_as(*__foreign.spawner, __foreign.thread_free, host);
+  pthread_mutex_unlock(&__foreign.spawn_lock);
+  foreign_tp = 0;  // later destructors would make another
+}
+
+/**
+ * Returns host thread pointer that this thread calls host code with.
+ *
+ * The host C library keeps errno, its malloc caches, and the owners of
+ * its locks behind its thread pointer, so each thread needs a host thread
+ * of its own: the thread that ran the helper has the host's main thread,
+ * and any other makes one with the host's pthread_create() the first time
+ * it calls host code. The spawner makes them, so no two threads ever run
+ * host code as the same host thread. Returns 0 if there's no helper.
+ */
+dontinstrument void *__foreign_tp(void) {
+  void **host;
+  if (foreign_tp || !__foreign.spawner)
+    return foreign_tp;
+  pthread_mutex_lock(&__foreign.spawn_lock);
+  host = foreign_call_as(*__foreign.spawner, __foreign.thread_new, 0);
+  pthread_mutex_unlock(&__foreign.spawn_lock);
+  if (!host)
+    return foreign_tp = __foreign.tib;  // share the main one
+  pthread_setspecific(__foreign.key, host);
+  return foreign_tp = *host;
+}
+
 static bool foreign_setup(void) {
   // geth path of helper executable
   char exe[PATH_MAX];
@@ -666,13 +772,20 @@ static bool foreign_setup(void) {
     return false;  // if elf_exec() returns, it failed
   }
 #ifdef __x86_64__
-  __foreign.tib = __get_tls();
   __set_tls(cosmo_tib);
 #endif
   __foreign.dlopen = foreign_thunk_sysv(__foreign.dlopen);
   __foreign.dlsym = foreign_thunk_sysv(__foreign.dlsym);
   __foreign.dlclose = foreign_thunk_sysv(__foreign.dlclose);
   __foreign.dlerror = foreign_thunk_sysv(__foreign.dlerror);
+  __foreign.thread_new = foreign_thunk_sysv(__foreign.thread_new);
+  __foreign.thread_free = foreign_thunk_sysv(__foreign.thread_free);
+  // making the spawner also tells the host that it's multithreaded,
+  // without which its malloc() takes no locks
+  foreign_tp = __foreign.tib;
+  if (!(__foreign.spawner = __foreign.thread_new()) ||
+      pthread_key_create(&__foreign.key, foreign_release))
+    return false;
   __foreign.is_supported = true;
   return true;
 }
