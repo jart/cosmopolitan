@@ -377,6 +377,7 @@ include test/libc/str/BUILD.mk
 include test/libc/log/BUILD.mk
 include test/libc/str/BUILD.mk
 include test/libc/calls/BUILD.mk
+include test/libc/dlopen/BUILD.mk
 include test/libc/x/BUILD.mk
 include test/libc/xed/BUILD.mk
 include test/libc/fmt/BUILD.mk

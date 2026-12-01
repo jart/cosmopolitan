@@ -67,7 +67,10 @@ foreign_tramp:
 	mov	%fs:0x30,%rax
 #endif
 	mov	%rax,-0xc8(%rbp)
-	mov	__foreign+8(%rip),%rdi
+	call	__foreign_tp
+	test	%rax,%rax
+	cmovz	-0xc8(%rbp),%rax
+	mov	%rax,%rdi
 	call	__set_tls
 
 //	restore vector arguments
@@ -140,6 +143,12 @@ foreign_tramp:
 	bl	__sig_block
 	str	x0,[sp,0xd8]
 
+//	switch to foreign tls
+	bl	__foreign_tp
+	cbz	x0,1f
+	msr	tpidr_el0,x0
+1:
+
 //	move stack arguments
 	sub	sp,sp,#0x100
 	mov	x0,sp
@@ -174,6 +183,9 @@ foreign_tramp:
 	stp	x2,x3,[sp,0xa0]
 	stp	x4,x5,[sp,0xb0]
 	stp	x6,x7,[sp,0xc0]
+
+//	restore tls, which clone() sets to x28
+	msr	tpidr_el0,x28
 
 //	unblock signals
 	ldr	x0,[sp,0xd8]
