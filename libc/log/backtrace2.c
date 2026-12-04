@@ -31,6 +31,7 @@
 #include "libc/intrin/weaken.h"
 #include "libc/log/backtrace.internal.h"
 #include "libc/log/color.internal.h"
+#include "libc/log/internal.h"
 #include "libc/log/log.h"
 #include "libc/nexgen32e/gc.internal.h"
 #include "libc/nexgen32e/stackframe.h"
@@ -53,6 +54,7 @@ static int PrintBacktraceUsingAddr2line(int fd, const struct StackFrame *bp) {
   size_t i, j, gi;
   char *p1, *p2, *p3;
   int ws, pid, pipefds[2];
+  struct timespec deadline;
   struct Garbages *garbage;
   const struct StackFrame *frame;
   const char *debugbin, *addr2line;
@@ -137,7 +139,10 @@ static int PrintBacktraceUsingAddr2line(int fd, const struct StackFrame *bp) {
     _Exit(127);
   }
   sys_close(pipefds[1]);
+  deadline = timespec_add(timespec_mono(), timespec_frommillis(kAddr2lineMs));
   for (;;) {
+    if (!__addr2line_wait(pipefds[0], deadline))
+      break;
     got = sys_read(pipefds[0], buf, kBacktraceBufSize);
     if (!got)
       break;
@@ -167,11 +172,8 @@ static int PrintBacktraceUsingAddr2line(int fd, const struct StackFrame *bp) {
     }
   }
   sys_close(pipefds[0]);
-  while (sys_wait4(pid, &ws, 0, 0) == -1) {
-    if (errno == EINTR)
-      continue;
+  if (!__addr2line_reap(pid, deadline, &ws))
     return -1;
-  }
   if (WIFEXITED(ws) && !WEXITSTATUS(ws)) {
     return 0;
   } else {

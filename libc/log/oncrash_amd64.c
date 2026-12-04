@@ -253,44 +253,35 @@ static relegated void ShowCrashReport(int err, int sig, siginfo_t *si,
   kprintf("\n");
 }
 
-static inline void SpinLock(atomic_uint *lock) {
-  int x;
-  for (;;) {
-    x = atomic_exchange_explicit(lock, 1, memory_order_acquire);
-    if (!x)
-      break;
-  }
-}
-
-static inline void SpinUnlock(atomic_uint *lock) {
-  atomic_store_explicit(lock, 0, memory_order_release);
-}
-
 relegated void __oncrash(int sig, siginfo_t *si, void *arg) {
-  static atomic_uint lock;
+  int err = errno;
   ftrace_enabled(-1);
   strace_enabled(-1);
   BLOCK_CANCELATION;
-  SpinLock(&lock);
-  int err = errno;
-  __restore_tty();
-  ShowCrashReport(err, sig, si, arg);
+  if (__oncrash_lock()) {
+    __restore_tty();
+    ShowCrashReport(err, sig, si, arg);
 
-  // ensure execution doesn't resume for anything but SIGTRAP / SIGQUIT
-  if (arg && sig != SIGTRAP && sig != SIGQUIT) {
-    if (!IsXnu()) {
-      sigaddset(&((ucontext_t *)arg)->uc_sigmask, sig);
-    } else {
-      sigdelset(&((ucontext_t *)arg)->uc_sigmask, sig);
-      struct sigaction sa;
-      sigemptyset(&sa.sa_mask);
-      sa.sa_handler = SIG_DFL;
-      sa.sa_flags = 0;
-      sigaction(sig, &sa, 0);
+    // ensure execution doesn't resume for anything but SIGTRAP / SIGQUIT
+    if (arg && sig != SIGTRAP && sig != SIGQUIT) {
+      if (!IsXnu()) {
+        sigaddset(&((ucontext_t *)arg)->uc_sigmask, sig);
+      } else {
+        sigdelset(&((ucontext_t *)arg)->uc_sigmask, sig);
+        struct sigaction sa;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_handler = SIG_DFL;
+        sa.sa_flags = 0;
+        sigaction(sig, &sa, 0);
+      }
     }
-  }
 
-  SpinUnlock(&lock);
+    __oncrash_unlock();
+  } else if (sig != SIGTRAP && sig != SIGQUIT) {
+    // the thread that makes a report did not release the lock, and
+    // execution must not resume after this signal
+    __oncrash_die(sig);
+  }
   ALLOW_CANCELATION;
   strace_enabled(+1);
   ftrace_enabled(+1);
