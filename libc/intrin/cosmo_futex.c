@@ -294,24 +294,46 @@ int cosmo_futex_wait (atomic_int *w, int expect, char pshare,
 			   gcd is not an acceptable alternative to ulock. */
 
 			uint32_t op, us;
+			int64_t micros;
+			struct timespec now;
 			if (pshare) {
 				op = UL_COMPARE_AND_WAIT_SHARED;
 			} else {
 				op = UL_COMPARE_AND_WAIT;
 			}
-			if (timeout) {
-				us = cosmo_time_64to32u (timespec_tomicros (*timeout));
-			} else {
-				us = -1u;
-			}
-			if (!us) {
-				/* The deadline passed: the relative timeout is
-				   0, and ulock waits forever for a timeout of 0. */
-				errno = ETIMEDOUT;
-				rc = -1;
-			} else {
+			for (;;) {
+				if (timeout) {
+					micros = timespec_tomicros (*timeout);
+					if (micros <= 0) {
+						/* The deadline passed: the relative
+						   timeout is 0, and ulock waits
+						   forever for a timeout of 0. */
+						errno = ETIMEDOUT;
+						rc = -1;
+						break;
+					}
+					us = cosmo_time_64to32u (micros);
+				} else {
+					/* For ulock, a timeout of 0 is no timeout.
+					   A timeout of -1u is a timeout of 2^32 - 1
+					   microseconds: the wait ended with
+					   ETIMEDOUT after 71.6 minutes. */
+					micros = 0;
+					us = 0;
+				}
 				rc = ulock_wait (op, w, expect, us);
 				if (rc > 0) rc = 0; // don't care about #waiters
+				if (rc != -1 || errno != ETIMEDOUT || micros <= UINT32_MAX)
+					break;
+				/* The timeout is longer than the timeout that
+				   ulock can hold, and one part of it ended.
+				   Wait for the time that remains. */
+				if (clock_gettime (clock, &now)) {
+					errno = EINVAL;
+					rc = -1;
+					break;
+				}
+				*timeout = timespec_subz (*abstime, now);
 			}
 		} else if (IsFreebsd ()) {
 			rc = sys_umtx_timedwait_uint (w, expect, pshare, clock, timeout);

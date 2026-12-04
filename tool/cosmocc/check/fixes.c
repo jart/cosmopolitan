@@ -4,6 +4,10 @@
 //
 //   cosmocc -mcosmo -Os -o fixes.com tool/cosmocc/check/fixes.c
 //   ./fixes.com
+//
+// The long check of C75 runs alone, for 75 minutes:
+//
+//   ./fixes.com long
 #include <cosmo.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -11,6 +15,7 @@
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <pthread.h>
+#include <semaphore.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <signal.h>
@@ -525,8 +530,226 @@ static void CheckGarble(void) {
 #endif
 }
 
-int main(void) {
+// C75: on XNU, a wait with no deadline ended with ETIMEDOUT after 71.6
+// minutes, and a wait with a later deadline ended at 71.6 minutes too.
+// ulock_wait() got the timeout -1u (2^32 - 1 microseconds), and only the
+// timeout 0 is no timeout for it. A program that accepts only 0 from
+// pthread_cond_wait(), such as the Erlang VM, then calls abort().
+//
+// The quick check, in a child: 0 when a futex wait and a wait on a
+// condition variable, each with a deadline of 2 hours, end at their wake.
+// The long check ("fixes.com long") waits longer than the 71.6 minutes.
+static atomic_int g_far_word;
+
+static struct timespec After(clockid_t clock, long seconds) {
+  struct timespec ts;
+  clock_gettime(clock, &ts);
+  ts.tv_sec += seconds;
+  return ts;
+}
+
+static void *FarWaker(void *arg) {
+  (void)arg;
+  usleep(200000);
+  atomic_store(&g_far_word, 1);
+  cosmo_futex_wake(&g_far_word, 1, PTHREAD_PROCESS_PRIVATE);
+  usleep(200000);
+  pthread_mutex_lock(&g_mu);
+  g_done = 1;
+  pthread_cond_broadcast(&g_cv);
+  pthread_mutex_unlock(&g_mu);
+  return 0;
+}
+
+static int FarDeadlineChild(void) {
+  pthread_t th;
+  int rc = 0;
+  alarm(10);
+  struct timespec at = After(CLOCK_MONOTONIC, 7200);
+  if (pthread_create(&th, 0, FarWaker, 0)) return 3;
+  while (!atomic_load(&g_far_word) && !rc)
+    rc = cosmo_futex_wait(&g_far_word, 0, PTHREAD_PROCESS_PRIVATE, CLOCK_MONOTONIC, &at);
+  if (rc && rc != -EAGAIN) return 1;
+  at = After(CLOCK_REALTIME, 7200);
+  rc = 0;
+  pthread_mutex_lock(&g_mu);
+  while (!g_done && !rc)
+    rc = pthread_cond_timedwait(&g_cv, &g_mu, &at);
+  pthread_mutex_unlock(&g_mu);
+  pthread_join(th, 0);
+  return rc ? 2 : 0;
+}
+
+static void CheckFarDeadline(void) {
+  long t0 = Millis();
+  int rc = Child(FarDeadlineChild);
+  long ms = Millis() - t0;
+  printf("  a futex wait and pthread_cond_timedwait() with a deadline of 2 hours: %d in %ld ms\n", rc, ms);
+  Check("C75 a wait with a deadline of 2 hours ends at its wake", rc == 0 && ms < 5000);
+}
+
+// The long check of C75, in a child: the count of the waits that fail.
+// Each wait starts at the time 0. `part` is the time of the fault (4,295
+// seconds), and `margin` is the time between two events after it.
+//
+// 1. pthread_cond_wait(), sem_wait() and pthread_join() have no deadline.
+//    Each of them ends with 0 at its wake, at part + 2 margins.
+// 2. pthread_cond_timedwait() with a deadline at part + margin, and no
+//    wake, gives ETIMEDOUT at its deadline.
+// 3. pthread_cond_timedwait() with a deadline at 2 parts + 3 margins
+//    ends with 0 at the wake.
+static long g_long_t0, g_long_part, g_long_margin;
+static pthread_mutex_t g_long_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_long_cv = PTHREAD_COND_INITIALIZER;
+static pthread_mutex_t g_long_mu2 = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_long_cv2 = PTHREAD_COND_INITIALIZER;
+static sem_t g_long_sem;
+static atomic_int g_long_done;
+
+struct LongResult {
+  int rc, bad;
+  long ms;
+};
+
+static long LongMillis(void) {
+  return Millis() - g_long_t0;
+}
+
+// Sleeps until `seconds` after the start, in parts of 10 seconds or less.
+static void LongSleepUntil(long seconds) {
+  long left;
+  while ((left = seconds * 1000 - LongMillis()) > 0)
+    usleep(left > 10000 ? 10000000 : left * 1000);
+}
+
+// Prints the result of a wait at once, because a fault of another wait
+// can stop the child. A wait ends at its event `at`, or a little later
+// on a machine with load.
+static void LongEnd(const char *what, struct LongResult *r, int want, long at) {
+  r->ms = LongMillis();
+  r->bad = !(r->rc == want && r->ms >= at * 1000 - 1000 && r->ms < at * 1000 + 30000);
+  printf("  %s: %d after %ld ms (%s)\n", what, r->rc, r->ms, r->bad ? "bad" : "good");
+}
+
+static long LongDeadline(void) {
+  return g_long_part + g_long_margin;
+}
+
+static long LongWake(void) {
+  return g_long_part + 2 * g_long_margin;
+}
+
+static void *LongCond(void *arg) {
+  struct LongResult *r = arg;
+  pthread_mutex_lock(&g_long_mu);
+  while (!g_long_done && !r->rc)
+    r->rc = pthread_cond_wait(&g_long_cv, &g_long_mu);
+  pthread_mutex_unlock(&g_long_mu);
+  LongEnd("pthread_cond_wait()", r, 0, LongWake());
+  return 0;
+}
+
+static void *LongSem(void *arg) {
+  struct LongResult *r = arg;
+  r->rc = sem_wait(&g_long_sem) ? errno : 0;
+  LongEnd("sem_wait()", r, 0, LongWake());
+  return 0;
+}
+
+static void *LongTimed(void *arg) {
+  struct LongResult *r = arg;
+  struct timespec at = After(CLOCK_REALTIME, LongDeadline());
+  pthread_mutex_lock(&g_long_mu2);
+  while (!r->rc)
+    r->rc = pthread_cond_timedwait(&g_long_cv2, &g_long_mu2, &at);
+  pthread_mutex_unlock(&g_long_mu2);
+  LongEnd("pthread_cond_timedwait() with no wake", r, ETIMEDOUT, LongDeadline());
+  return 0;
+}
+
+static void *LongTimedWake(void *arg) {
+  struct LongResult *r = arg;
+  struct timespec at = After(CLOCK_REALTIME, 2 * g_long_part + 3 * g_long_margin);
+  pthread_mutex_lock(&g_long_mu);
+  while (!g_long_done && !r->rc)
+    r->rc = pthread_cond_timedwait(&g_long_cv, &g_long_mu, &at);
+  pthread_mutex_unlock(&g_long_mu);
+  LongEnd("pthread_cond_timedwait() with a wake", r, 0, LongWake());
+  return 0;
+}
+
+static void *LongSleeper(void *arg) {
+  (void)arg;
+  LongSleepUntil(LongWake());
+  return 0;
+}
+
+static void *LongWaker(void *arg) {
+  (void)arg;
+  LongSleepUntil(LongWake());
+  pthread_mutex_lock(&g_long_mu);
+  g_long_done = 1;
+  pthread_cond_broadcast(&g_long_cv);
+  pthread_mutex_unlock(&g_long_mu);
+  sem_post(&g_long_sem);
+  return 0;
+}
+
+static void *LongProgress(void *arg) {
+  (void)arg;
+  for (long s = 600; s < LongWake(); s += 600) {
+    LongSleepUntil(s);
+    printf("  %ld minutes\n", s / 60);
+  }
+  return 0;
+}
+
+static int LongChild(void) {
+  enum { COND, SEM, TIMED, WAKE, JOIN, COUNT };
+  static struct LongResult r[COUNT];
+  pthread_t th[COUNT], waker, progress;
+  int bad = 0;
+  alarm(LongWake() + 300);
+  sem_init(&g_long_sem, 0, 0);
+  g_long_t0 = Millis();
+  if (pthread_create(&th[COND], 0, LongCond, &r[COND]) ||
+      pthread_create(&th[SEM], 0, LongSem, &r[SEM]) ||
+      pthread_create(&th[TIMED], 0, LongTimed, &r[TIMED]) ||
+      pthread_create(&th[WAKE], 0, LongTimedWake, &r[WAKE]) ||
+      pthread_create(&th[JOIN], 0, LongSleeper, 0) ||
+      pthread_create(&waker, 0, LongWaker, 0) ||
+      pthread_create(&progress, 0, LongProgress, 0))
+    return 100;
+  r[JOIN].rc = pthread_join(th[JOIN], 0);
+  LongEnd("pthread_join()", &r[JOIN], 0, LongWake());
+  pthread_join(th[COND], 0);
+  pthread_join(th[SEM], 0);
+  pthread_join(th[TIMED], 0);
+  pthread_join(th[WAKE], 0);
+  pthread_join(waker, 0);
+  pthread_join(progress, 0);
+  for (int i = 0; i < COUNT; i++) bad += r[i].bad;
+  return bad;
+}
+
+static void CheckLongWait(long part, long margin) {
+  g_long_part = part;
+  g_long_margin = margin;
+  printf("  waits of %ld seconds, with an event each %ld seconds after that\n", part, margin);
+  int rc = Child(LongChild);
+  printf("  the waits that failed: %d\n", rc);
+  Check("C75 a wait of more than 71.6 minutes ends only at its wake or its deadline", rc == 0);
+}
+
+int main(int argc, char *argv[]) {
   setvbuf(stdout, 0, _IONBF, 0);
+  if (argc > 1 && !strcmp(argv[1], "long")) {
+    // The long check of C75: 75 minutes. The arguments PART and MARGIN,
+    // in seconds, make a short run that checks the check.
+    CheckLongWait(argc > 2 ? atol(argv[2]) : 4295, argc > 3 ? atol(argv[3]) : 55);
+    printf("%s\n", failures ? "the long check failed" : "the long check passed");
+    return failures;
+  }
   CheckSelectMany();
   CheckPollWait();
   CheckSelectReset();
@@ -537,6 +760,7 @@ int main(void) {
   CheckSignalWait();
   CheckJump();
   CheckGarble();
+  CheckFarDeadline();
   printf("%s\n", failures ? "some checks failed" : "all checks passed");
   return failures;
 }

@@ -70,6 +70,7 @@ in its zip, and its x86_64 half starts the loader with its own path.
 | C71 | nsync: a semaphore wait of NetBSD waits again after EINTR | NetBSD | Open |
 | C72 | sigsetjmp: on aarch64, x19 of the caller does not use the slot of the signal mask | aarch64 | Open |
 | C73 | aarch64: a signal handler gets the thread pointer when code of another project holds another value in x28 (a copy in tpidr_el0 on Linux only, in a TSD key of libSystem on XNU, and in the TEB on Windows; fixupobj keeps an mrs before `hint #0x7f`) | aarch64 | Open |
+| C75 | XNU: a futex wait with no deadline, or with a deadline after 71.6 minutes, does not end with ETIMEDOUT at 71.6 minutes | macOS | Open |
 
 The commit "Build and check the patched cosmocc in CI" adds this file,
 the workflow `.github/workflows/cosmocc.yml`, and the checks of
@@ -98,11 +99,17 @@ aarch64), macOS arm64, Windows x64, and Windows on ARM64:
 - `tool/cosmocc/check/hello.c`: 20 checks of the libc. On Windows on
   ARM64, the aarch64 half runs with the loader of its zip.
 - `tool/cosmocc/check/fixes.c`: the changes C47, C50, C61, C62, C63,
-  C68 and C69. On Windows on ARM64, both halves run.
+  C68, C69, C71, C72, C73 and C75. On Windows on ARM64, both halves
+  run.
 
 With the libc of the official cosmocc 4.0.2, `fixes.c` fails the checks
 of C47 and C50 on Linux, and the check of C69 on macOS. With the patched
 files, these checks pass.
+
+The fault of C75 shows only after 71.6 minutes. `fixes.com long` is the
+long check of C75: it runs for 75 minutes. The workflow runs it on macOS
+only from "Run workflow" with the input "long". There, it must fail with
+the libc of the official cosmocc and pass with the libc of this branch.
 
 ## Make a release
 
