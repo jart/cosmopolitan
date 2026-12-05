@@ -126,13 +126,20 @@ static relegated const char *ColorRegister(int r) {
 }
 
 static relegated bool AppendFileLine(struct Buffer *b, const char *addr2line,
-                                     const char *debugbin, long addr) {
+                                     const char *debugbin, long addr,
+                                     struct timespec deadline) {
   ssize_t rc;
   char *p, *q, buf[128];
   int j, k, ws, pid, pfd[2];
   if (!debugbin || !*debugbin)
     return false;
   if (!addr2line || !*addr2line)
+    return false;
+  // the report of x86-64 starts no addr2line on windows
+  if (IsWindows())
+    return false;
+  // the report gives addr2line a limited time for all its frames
+  if (timespec_cmp(timespec_mono(), deadline) >= 0)
     return false;
   if (sys_pipe(pfd))
     return false;
@@ -158,7 +165,8 @@ static relegated bool AppendFileLine(struct Buffer *b, const char *addr2line,
   j = b->i;
   Append(b, "in ");
   k = b->i;
-  while ((rc = sys_read(pfd[0], buf, sizeof(buf))) > 0) {
+  while (__addr2line_wait(pfd[0], deadline) &&
+         (rc = sys_read(pfd[0], buf, sizeof(buf))) > 0) {
     Append(b, "%.*s", (int)rc, buf);
   }
   // remove the annoying `foo.c:123 (discriminator 3)` suffixes, because
@@ -170,7 +178,7 @@ static relegated bool AppendFileLine(struct Buffer *b, const char *addr2line,
   }
   // mop up after the process and sanity check captured text
   sys_close(pfd[0]);
-  if (sys_wait4(pid, &ws, 0, 0) != -1 && !ws && b->p[k] != ':' &&
+  if (__addr2line_reap(pid, deadline, &ws) && !ws && b->p[k] != ':' &&
       b->p[k] != '?' && b->p[b->i - 1] == '\n') {
     --b->i;  // chomp last newline
     return true;
@@ -245,11 +253,13 @@ static relegated void __oncrash_impl(int sig, siginfo_t *si, ucontext_t *ctx) {
     const char *addr2line;
     struct StackFrame *fp;
     struct SymbolTable *st;
+    struct timespec deadline;
     struct fpsimd_context *vc;
 
     st = GetSymbolTable();
     debugbin = FindDebugBinary();
     addr2line = GetAddr2linePath();
+    deadline = timespec_add(timespec_mono(), timespec_frommillis(kAddr2lineMs));
 
     if (sig == SIGFPE ||   //
         sig == SIGILL ||   //
@@ -302,7 +312,7 @@ static relegated void __oncrash_impl(int sig, siginfo_t *si, ucontext_t *ctx) {
       addend = pc - st->addr_base;
       addend -= st->symbols[symbol].x;
       Append(b, " ");
-      if (!AppendFileLine(b, addr2line, debugbin, pc)) {
+      if (!AppendFileLine(b, addr2line, debugbin, pc, deadline)) {
         Append(b, "%s", GetSymbolName(st, symbol));
         if (addend)
           Append(b, "%+d", addend);
@@ -324,7 +334,7 @@ static relegated void __oncrash_impl(int sig, siginfo_t *si, ucontext_t *ctx) {
         addend = pc - st->addr_base;
         addend -= st->symbols[symbol].x;
         Append(b, " ");
-        if (!AppendFileLine(b, addr2line, debugbin, pc)) {
+        if (!AppendFileLine(b, addr2line, debugbin, pc, deadline)) {
           Append(b, "%s", GetSymbolName(st, symbol));
           if (addend)
             Append(b, "%+d", addend);
@@ -364,7 +374,7 @@ static relegated void __oncrash_impl(int sig, siginfo_t *si, ucontext_t *ctx) {
         addend = 0;
       }
       Append(b, " %016lx fp %lx lr ", fp, pc);
-      if (!AppendFileLine(b, addr2line, debugbin, pc) && st) {
+      if (!AppendFileLine(b, addr2line, debugbin, pc, deadline) && st) {
         Append(b, "%s", GetSymbolName(st, symbol));
         if (addend)
           Append(b, "%+d", addend);
@@ -376,42 +386,33 @@ static relegated void __oncrash_impl(int sig, siginfo_t *si, ucontext_t *ctx) {
   klog(b->p, MIN(b->i, b->n));
 }
 
-static inline void SpinLock(atomic_uint *lock) {
-  int x;
-  for (;;) {
-    x = atomic_exchange_explicit(lock, 1, memory_order_acquire);
-    if (!x)
-      break;
-  }
-}
-
-static inline void SpinUnlock(atomic_uint *lock) {
-  atomic_store_explicit(lock, 0, memory_order_release);
-}
-
 relegated void __oncrash(int sig, siginfo_t *si, void *arg) {
-  static atomic_uint lock;
   ftrace_enabled(-1);
   strace_enabled(-1);
   BLOCK_CANCELATION;
-  SpinLock(&lock);
-  __oncrash_impl(sig, si, arg);
+  if (__oncrash_lock()) {
+    __oncrash_impl(sig, si, arg);
 
-  // ensure execution doesn't resume for anything but SIGTRAP / SIGQUIT
-  if (arg && sig != SIGTRAP && sig != SIGQUIT) {
-    if (!IsXnu()) {
-      sigaddset(&((ucontext_t *)arg)->uc_sigmask, sig);
-    } else {
-      sigdelset(&((ucontext_t *)arg)->uc_sigmask, sig);
-      struct sigaction sa;
-      sigemptyset(&sa.sa_mask);
-      sa.sa_handler = SIG_DFL;
-      sa.sa_flags = 0;
-      sigaction(sig, &sa, 0);
+    // ensure execution doesn't resume for anything but SIGTRAP / SIGQUIT
+    if (arg && sig != SIGTRAP && sig != SIGQUIT) {
+      if (!IsXnu()) {
+        sigaddset(&((ucontext_t *)arg)->uc_sigmask, sig);
+      } else {
+        sigdelset(&((ucontext_t *)arg)->uc_sigmask, sig);
+        struct sigaction sa;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_handler = SIG_DFL;
+        sa.sa_flags = 0;
+        sigaction(sig, &sa, 0);
+      }
     }
-  }
 
-  SpinUnlock(&lock);
+    __oncrash_unlock();
+  } else if (sig != SIGTRAP && sig != SIGQUIT) {
+    // the thread that makes a report did not release the lock, and
+    // execution must not resume after this signal
+    __oncrash_die(sig);
+  }
   ALLOW_CANCELATION;
   strace_enabled(+1);
   ftrace_enabled(+1);

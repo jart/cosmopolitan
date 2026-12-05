@@ -1,8 +1,11 @@
 # The patched cosmocc: the compilers of the official cosmocc 4.0.2, with
 # the libc, the tools, the loaders and the headers of this branch (the
 # changes of PATCHES.md). Each push and each pull request to main builds
-# it and runs the checks of tool/cosmocc/check on each system, and the
-# check C71 on NetBSD in a VM.
+# it and runs the checks of tool/cosmocc/check on each system, the check
+# C71 on NetBSD in a VM, and the checks with the official libc on macOS.
+#
+# "Run workflow" with the input long also runs the long check of C75 on
+# macOS: waits of more than 71.6 minutes, in a job of 75 minutes.
 #
 # A release publishes cosmocc-4.0.2-patched.N.zip, with SHA256SUMS and a
 # provenance attestation. Two events start one:
@@ -24,6 +27,11 @@ on:
         description: "The version to publish, for example 4.0.2-patched.1 (on main only). Empty: build and check only."
         required: false
         default: ""
+      long:
+        description: "Also run the long check of C75 on macOS (75 minutes)."
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -226,9 +234,56 @@ jobs:
             grep -q '^FAIL: C71' official.out || { echo "C71 did not fail with the official libc"; exit 1; }
             grep -q '^PASS: C71' branch.out || { echo "C71 did not pass with this branch"; exit 1; }
 
+  # The checks with the libc of the official cosmocc on macOS. The checks
+  # of C69 and C76 must fail there: a check that passes with the official
+  # libc does not show its fault. Only these lines decide.
+  check-official:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: checks
+
+      - name: Run the checks with the libc of the official cosmocc
+        shell: bash
+        run: |
+          chmod +x fixes-official.com
+          ./fixes-official.com 2>&1 | tee official.out || echo "== Status: $?"
+          grep -q '^FAIL: C69' official.out || { echo "C69 did not fail with the official libc"; exit 1; }
+          grep -q '^FAIL: C76' official.out || { echo "C76 did not fail with the official libc"; exit 1; }
+
+  # The long check of C75 on macOS, only by hand: a wait with no deadline,
+  # and a wait with a deadline after 71.6 minutes. The checks of this
+  # branch must pass, and the checks with the official libc must fail.
+  check-long:
+    if: github.event_name == 'workflow_dispatch' && inputs.long
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: checks
+
+      - name: Run the long check of C75
+        shell: bash
+        run: |
+          chmod +x fixes.com fixes-official.com
+          ./fixes-official.com long > official.out 2>&1 &
+          official=$!
+          echo "== The long check of this branch"
+          ./fixes.com long 2>&1 | tee branch.out || echo "== Status of this branch: $?"
+          wait "$official" || echo "== Status of the official libc: $?"
+          echo "== The long check with the libc of the official cosmocc"
+          cat official.out
+          grep -q '^FAIL: C75' official.out || { echo "C75 did not fail with the official libc"; exit 1; }
+          grep -q '^PASS: C75' branch.out || { echo "C75 did not pass with this branch"; exit 1; }
+
   release:
     if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.release != '')
-    needs: [build, check, check-netbsd]
+    needs: [build, check, check-netbsd, check-official]
     runs-on: ubuntu-latest
     permissions:
       contents: write
