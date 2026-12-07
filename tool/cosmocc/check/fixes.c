@@ -21,6 +21,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -30,7 +31,9 @@
 #include <time.h>
 #include <unistd.h>
 #include "libc/calls/pledge.h"
+#include "libc/calls/syscall-sysv.internal.h"
 #include "libc/dce.h"
+#include "libc/intrin/maps.h"
 #include "libc/nt/process.h"
 
 static int failures;
@@ -927,6 +930,111 @@ static void CheckCrash(void) {
   Check(full_what, CrashGood(c));
 }
 
+// C45. The libc of the official cosmocc does not have this function:
+// with that libc, the weak name is null, and the check fails.
+struct AddrSize __get_main_stack_from(uintptr_t, uintptr_t, size_t, uintptr_t,
+                                      size_t);
+#pragma weak __get_main_stack_from
+
+// C45: Rosetta can put the vdso below the main stack, in the estimate of
+// the stack (RLIMIT_STACK, not more than 1 TiB). Then the estimate starts
+// at the end of the vdso. Before the fix, the bottom was the sum of the
+// old bottom and the address of the vdso, and the size wrapped around.
+static void CheckMainStackVdso(void) {
+  const char *what = "C45 the estimate of the main stack starts above a vdso below the stack";
+  uintptr_t top = 0x7ffffffff000, start = 0x7fffffffe000;
+  uintptr_t vdso = top - (64ul << 20);
+  size_t size = 1ul << 40;
+  if (!__get_main_stack_from) {
+    Check(what, 0);
+    return;
+  }
+  struct AddrSize s = __get_main_stack_from(start, top, size, vdso, 8192);
+  Check(what, (uintptr_t)s.addr == vdso + 8192 && s.size == top - (vdso + 8192));
+}
+
+// 1 when cosmo_stack_alloc() uses slackmap() for a stack of this size:
+// on Linux, when the stack is not larger than RLIMIT_STACK.
+static int UsesSlackmap(size_t stacksize) {
+  struct rlimit rl;
+  if (!IsLinux() || getrlimit(RLIMIT_STACK, &rl)) return 0;
+  return stacksize <= (rl.rlim_cur & -(size_t)getpagesize());
+}
+
+static int Overlaps(char *a, size_t n, char *b, size_t m) {
+  return a < b + m && b < a + n;
+}
+
+// C45, in a child: a map that cosmo does not track is where slackmap()
+// looks first. The kernel must refuse the guard page of the stack there,
+// and the map must keep each page and its data. A lost page stops the
+// child with SIGSEGV. 0: pass, 1: fail, 2: the map is not possible.
+static int FlixmapChild(void) {
+  size_t page = getpagesize(), stacksize = 65536, guardsize = page;
+  size_t need = guardsize + stacksize, lost = 0;
+  void *v;
+  cosmo_stack_clear();
+  char *want = __maps.guard.addr - need;
+  char *other = __sys_mmap(want, need, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS | 0x100000, -1, 0, 0);
+  if (other != want) return 2;
+  memset(other, 7, need);
+  if (cosmo_stack_alloc(&stacksize, &guardsize, &v)) return 1;
+  char *stack = v;
+  for (size_t i = 0; i < need; i += page)
+    if (other[i] != 7) ++lost;
+  if (lost || Overlaps(stack - guardsize, guardsize + stacksize, other, need)) return 1;
+  if (cosmo_stack_free(stack, stacksize, guardsize)) return 1;
+  cosmo_stack_clear();
+  return other[0] != 7;
+}
+
+// C45, in a child: a map in the estimate of the main stack, and a map
+// below the guard region of the main stack (as the program image). The
+// stack must not cover the map below: at the free of the stack, munmap()
+// of the region removes it. 0: pass, 1: fail, 2: the maps are not
+// possible.
+static int StackOverlapChild(void) {
+  size_t size = 65536, stacksize = 2 * 1024 * 1024, guardsize = getpagesize();
+  void *v;
+  cosmo_stack_clear();
+  char *want_inside = __maps.stack.addr + size;
+  char *inside = mmap(want_inside, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (inside != want_inside) return 2;
+  char *want_below = __maps.guard.addr - 2 * size;
+  char *below = mmap(want_below, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (below != want_below) return 2;
+  memset(below, 7, size);
+  if (cosmo_stack_alloc(&stacksize, &guardsize, &v)) return 1;
+  char *stack = v;
+  if (Overlaps(stack - guardsize, guardsize + stacksize, below, size) ||
+      Overlaps(stack - guardsize, guardsize + stacksize, inside, size))
+    return 1;
+  if (cosmo_stack_free(stack, stacksize, guardsize)) return 1;
+  cosmo_stack_clear();
+  return below[0] != 7;
+}
+
+static void CheckStackMaps(void) {
+  const char *keep = "C45 the stack of a thread does not unmap a map that cosmo does not track";
+  const char *cover = "C45 the stack of a thread does not cover the maps below a map in the main stack";
+  if (!UsesSlackmap(2 * 1024 * 1024)) {
+    Skip(keep, "Linux only, with RLIMIT_STACK of 2 MiB or more");
+    Skip(cover, "Linux only, with RLIMIT_STACK of 2 MiB or more");
+    return;
+  }
+  int rc = Child(FlixmapChild);
+  if (rc == 2)
+    Skip(keep, "the map is not possible");
+  else
+    Check(keep, rc == 0);
+  rc = Child(StackOverlapChild);
+  if (rc == 2)
+    Skip(cover, "the maps are not possible");
+  else
+    Check(cover, rc == 0);
+}
+
 int main(int argc, char *argv[]) {
   setvbuf(stdout, 0, _IONBF, 0);
   if (argc > 1 && !strcmp(argv[1], "long")) {
@@ -948,6 +1056,8 @@ int main(int argc, char *argv[]) {
   CheckGarble();
   CheckFarDeadline();
   CheckCrash();
+  CheckMainStackVdso();
+  CheckStackMaps();
   printf("%s\n", failures ? "some checks failed" : "all checks passed");
   return failures;
 }

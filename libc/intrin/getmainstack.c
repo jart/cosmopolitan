@@ -17,6 +17,9 @@
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/calls/struct/rlimit.h"
+#include "libc/elf/def.h"
+#include "libc/elf/struct/ehdr.h"
+#include "libc/elf/struct/phdr.h"
 #include "libc/intrin/getauxval.h"
 #include "libc/intrin/maps.h"
 #include "libc/intrin/rlimit.h"
@@ -93,6 +96,55 @@ static size_t __get_stack_size(int pagesz, uintptr_t start, uintptr_t top) {
   return MAX(ROUNDDOWN(stacksz, pagesz), ROUNDUP(top - start, pagesz));
 }
 
+// Returns the size of the vdso at the address `vdso`: the end of its
+// last PT_LOAD segment, rounded up to a page. Returns two pages if the
+// ELF header is not valid.
+static size_t __get_vdso_size(uintptr_t vdso, int pagesz) {
+  const Elf64_Ehdr *ehdr = (const Elf64_Ehdr *)vdso;
+  size_t size = pagesz * 2;
+  if (ehdr->e_ident[EI_MAG0] != ELFMAG0 || ehdr->e_ident[EI_MAG1] != ELFMAG1 ||
+      ehdr->e_ident[EI_MAG2] != ELFMAG2 || ehdr->e_ident[EI_MAG3] != ELFMAG3 ||
+      ehdr->e_ident[EI_CLASS] != ELFCLASS64 || !ehdr->e_phnum)
+    return size;
+  const Elf64_Phdr *phdr = (const Elf64_Phdr *)(vdso + ehdr->e_phoff);
+  uintptr_t base = -1;
+  size_t end = 0;
+  for (int i = 0; i < ehdr->e_phnum; ++i) {
+    if (phdr[i].p_type != PT_LOAD)
+      continue;
+    if (base == (uintptr_t)-1)
+      base = phdr[i].p_vaddr - phdr[i].p_offset;
+    end = MAX(end, phdr[i].p_vaddr - base + phdr[i].p_memsz);
+  }
+  // a vdso is small. a size that is not small comes from a bad header.
+  if (end && end <= 1024 * 1024)
+    size = MAX(size, ROUNDUP(end, pagesz));
+  return size;
+}
+
+/**
+ * Returns the boundaries of the main thread stack from its estimate.
+ *
+ * The estimate is the `size` bytes below `top`. `start` is the address
+ * of `__argv`. The vdso is at `vdso` (zero if there is none), and has
+ * `vdsosize` bytes. The stack does not include the vdso.
+ */
+struct AddrSize __get_main_stack_from(uintptr_t start, uintptr_t top,
+                                      size_t size, uintptr_t vdso,
+                                      size_t vdsosize) {
+  uintptr_t bot = top - size;
+  if (vdso) {
+    if (vdso > start && vdso < top) {
+      top = vdso;
+    } else if (vdso < start && vdso >= bot) {
+      // the vdso is below the stack, in the estimate (rosetta can put it
+      // there). the stack starts at the end of the vdso.
+      bot = MIN(vdso + vdsosize, start);
+    }
+  }
+  return (struct AddrSize){(char *)bot, top - bot};
+}
+
 /**
  * Returns approximate boundaries of main thread stack.
  *
@@ -102,15 +154,13 @@ struct AddrSize __get_main_stack(void) {
   int pagesz = __pagesize;
   uintptr_t start = (uintptr_t)__argv;
   uintptr_t top = __get_main_top(pagesz);
-  uintptr_t bot = top - __get_stack_size(pagesz, start, top);
+  size_t size = __get_stack_size(pagesz, start, top);
+  uintptr_t vdso = 0;
+  size_t vdsosize = 0;
   struct AuxiliaryValue avdso = __getauxval(AT_SYSINFO_EHDR);
-  if (avdso.isfound) {
-    uintptr_t vdso = avdso.value;
-    if (vdso > start && vdso < top) {
-      top = vdso;
-    } else if (vdso < start && vdso >= bot) {
-      bot += vdso + pagesz * 2;
-    }
+  if (avdso.isfound && avdso.value) {
+    vdso = avdso.value;
+    vdsosize = __get_vdso_size(vdso, pagesz);
   }
-  return (struct AddrSize){(char *)bot, top - bot};
+  return __get_main_stack_from(start, top, size, vdso, vdsosize);
 }

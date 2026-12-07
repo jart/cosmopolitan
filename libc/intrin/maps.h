@@ -96,6 +96,8 @@ struct Map *__maps_floor(const char *);
 void __maps_stack(char *, int, int, size_t, int, intptr_t);
 int __maps_compare(const struct Tree *, const struct Tree *);
 struct AddrSize __get_main_stack(void);
+struct AddrSize __get_main_stack_from(uintptr_t, uintptr_t, size_t, uintptr_t,
+                                      size_t);
 
 forceinline optimizespeed int __maps_search(const void *key,
                                             const struct Tree *node) {
