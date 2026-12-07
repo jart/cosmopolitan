@@ -72,6 +72,7 @@ in its zip, and its x86_64 half starts the loader with its own path.
 | C73 | aarch64: a signal handler gets the thread pointer when code of another project holds another value in x28 (a copy in tpidr_el0 on Linux only, in a TSD key of libSystem on XNU, and in the TEB on Windows; fixupobj keeps an mrs before `hint #0x7f`) | aarch64 | Open |
 | C75 | XNU: a futex wait with no deadline, or with a deadline after 71.6 minutes, does not end with ETIMEDOUT at 71.6 minutes | macOS | Open |
 | C76 | The crash report: no wait4() that blocks for addr2line, a limit of 5 seconds for addr2line, and a wait with pauses and a limit of 10 seconds for the threads that crash at the same time | All | Open |
+| C45 | slackmap: a thread stack does not take the memory of another map (the real `MAP_FIXED_NOREPLACE` of Linux, no munmap() of the address of another map, and no region below two maps that overlap) | Linux, Linux on Rosetta | Open |
 
 The commit "Build and check the patched cosmocc in CI" adds this file,
 the workflow `.github/workflows/cosmocc.yml`, and the checks of
@@ -108,6 +109,17 @@ of C47, C50 and C76 on Linux, and the checks of C69 and C76 on macOS.
 With the patched files, these checks pass. The job `check-official` of
 the workflow runs the checks with the official libc on macOS, and the
 checks of C69 and C76 must fail there.
+
+C45 has no check in `fixes.c`. Its tests are in
+`test/libc/intrin/stack_test.c`, and the workflow does not run them:
+
+```sh
+make -j4 o//test/libc/intrin/stack_test
+o//test/libc/intrin/stack_test
+```
+
+With the old `libc/intrin/stack.c`, the tests `flixmapKeepsOtherMaps`
+and `slackmapDoesNotCoverMapsBelowAnOverlap` fail on Linux.
 
 The fault of C75 shows only after 71.6 minutes. `fixes.com long` is the
 long check of C75: it runs for 75 minutes. The workflow runs it on macOS

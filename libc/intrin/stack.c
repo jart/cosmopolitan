@@ -46,7 +46,7 @@
 
 #define MAP_GROWSDOWN_LINUX 0x00000100
 #define MAP_ANONYMOUS_LINUX 0x00000020
-#define MAP_NOREPLACE_LINUX 0x08000000
+#define MAP_NOREPLACE_LINUX 0x00100000
 #define MAP_NORESERVE_LINUX 0x00004000
 
 #define MAP_ANON_OPENBSD  0x1000
@@ -104,7 +104,10 @@ static void *flixmap(void *addr, size_t size, int prot, int flags) {
   void *res = __sys_mmap(addr, size, prot, flags, -1, 0, 0);
   if (res != MAP_FAILED) {
     if (res != addr) {
-      sys_munmap(addr, size);
+      // linux before 4.17 takes addr as a hint only. remove the map that
+      // the kernel gave us. do not remove the memory at addr: the kernel
+      // did not take addr because another map uses it.
+      sys_munmap(res, size);
       errno = EEXIST;  // polyfill linux 4.17+ behavior
       res = 0;
     }
@@ -112,7 +115,8 @@ static void *flixmap(void *addr, size_t size, int prot, int flags) {
     res = 0;
   }
   STRACE("mmap(%p, %'zu, %s, %s) → %p% m", addr, size, DescribeProtFlags(prot),
-         DescribeMapFlags(flags), res);
+         DescribeMapFlags((flags & ~MAP_NOREPLACE_LINUX) | MAP_FIXED_NOREPLACE),
+         res);
   return res;
 }
 
@@ -131,7 +135,10 @@ static void *slackmap(size_t stacksize, size_t guardsize) {
       char *min = (char *)(intptr_t)__gransize;
       if ((prev = __maps_prev(map)))
         min = prev->addr + ROUNDUP(prev->size, __gransize);
-      if (map->addr - min >= need) {
+      // the rbtree can hold intervals that overlap, e.g. the estimate of
+      // the main stack and a map in it. then map->addr is below min, and
+      // there is no hole. a negative difference must not pass the test.
+      if (map->addr > min && (size_t)(map->addr - min) >= need) {
         region = map->addr - need;
         max = region - 1;
         break;
