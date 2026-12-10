@@ -110,12 +110,12 @@ ECHO = $(BOOTSTRAP)/echo.ape
 CHMOD = $(BOOTSTRAP)/chmod.ape
 TOUCH = $(BOOTSTRAP)/touch.ape
 PKG = $(BOOTSTRAP)/package.ape
-MKDEPS = build/bootstrap/mkdeps
+MKDEPS = $(BOOTSTRAP)/mkdeps
 ZIPOBJ = $(BOOTSTRAP)/zipobj
 ZIPCOPY = $(BOOTSTRAP)/zipcopy
-ELF2PE = build/bootstrap/elf2pe
+ELF2PE = $(BOOTSTRAP)/elf2pe
 PECHECK = $(BOOTSTRAP)/pecheck
-FIXUPOBJ = build/bootstrap/fixupobj
+FIXUPOBJ = $(BOOTSTRAP)/fixupobj
 OBJBINCOPY = $(BOOTSTRAP)/objbincopy
 MKDIR = $(BOOTSTRAP)/mkdir.ape -p
 COMPILE = $(BOOTSTRAP)/compile.ape -V9 -M2048m -P8192 $(QUOTA)
@@ -149,15 +149,15 @@ export MODE
 export SOURCE_DATE_EPOCH
 export TMPDIR
 
-COSMOCC = .cosmocc/3.9.2
+COSMOCC = .cosmocc/5.0.0
 BOOTSTRAP = $(COSMOCC)/bin
 TOOLCHAIN = $(COSMOCC)/bin/$(ARCH)-linux-cosmo-
-DOWNLOAD := $(shell build/download-cosmocc.sh $(COSMOCC) 3.9.2 f4ff13af65fcd309f3f1cfd04275996fb7f72a4897726628a8c9cf732e850193)
+DOWNLOAD := $(shell build/download-cosmocc.sh $(COSMOCC) 5.0.0 a452a98100902479a8f36eda9c2b5f99556784127799609b01bb4cffc345efe0)
 
 IGNORE := $(shell $(MKDIR) $(TMPDIR))
 
 ifeq ($(ARCH), x86_64)
-TLSCC = build/bootstrap/tlscc
+TLSCC = $(BOOTSTRAP)/tlscc
 endif
 
 AS = $(TOOLCHAIN)as

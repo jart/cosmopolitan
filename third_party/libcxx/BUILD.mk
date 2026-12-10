@@ -2149,6 +2149,7 @@ $(THIRD_PARTY_LIBCXX_A_OBJS): private				\
 			-fexceptions				\
 			-frtti					\
 			-Wno-alloc-size-larger-than		\
+			-Wno-dangling-pointer			\
 			-DLIBCXX_BUILDING_LIBCXXABI		\
 			-D_LIBCPP_BUILDING_LIBRARY
 

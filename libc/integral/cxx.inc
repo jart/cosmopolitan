@@ -35,9 +35,4 @@ struct __cxx_choose_expr<false, _T, _U> {
 #endif
 #endif
 
-#ifdef __aarch64__
-/* todo jart whyyyy */
-#define _Float16 __fp16
-#endif
-
 using nullptr_t = decltype(nullptr);

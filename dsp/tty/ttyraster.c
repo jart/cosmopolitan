@@ -763,7 +763,7 @@ char *ttyraster(char *v, const struct TtyRgb *c, size_t yn, size_t xn,
                 struct TtyRgb bg, struct TtyRgb fg) {
   unsigned y, x;
   struct Pick p;
-  struct Glyph glyph;
+  struct Glyph glyph = {0};
   struct TtyRgb chun[4], lastchunk[4];
   for (y = 0; y < yn; y += 2, c += xn) {
     if (y) {

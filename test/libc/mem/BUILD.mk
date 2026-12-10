@@ -85,10 +85,12 @@ o/$(MODE)/test/libc/mem/prog/life.elf:				\
 		o/$(MODE)/tool/build/assimilate			\
 		o/$(MODE)/test/libc/mem/prog/life
 	@$(COMPILE) -wACP -T$@					\
+		$(EMULATE)					\
 		$(CP)						\
 		o/$(MODE)/test/libc/mem/prog/life		\
 		o/$(MODE)/test/libc/mem/prog/life.elf
 	@$(COMPILE) -wAASSIMILATE -T$@				\
+		$(EMULATE)					\
 		o/$(MODE)/tool/build/assimilate -bcef		\
 		o/$(MODE)/test/libc/mem/prog/life.elf
 
@@ -116,10 +118,12 @@ o/$(MODE)/test/libc/mem/prog/sock.elf:				\
 		o/$(MODE)/tool/build/assimilate			\
 		o/$(MODE)/test/libc/mem/prog/sock
 	@$(COMPILE) -wACP -T$@					\
+		$(EMULATE)					\
 		$(CP)						\
 		o/$(MODE)/test/libc/mem/prog/sock		\
 		o/$(MODE)/test/libc/mem/prog/sock.elf
 	@$(COMPILE) -wAASSIMILATE -T$@				\
+		$(EMULATE)					\
 		o/$(MODE)/tool/build/assimilate -cef		\
 		o/$(MODE)/test/libc/mem/prog/sock.elf
 

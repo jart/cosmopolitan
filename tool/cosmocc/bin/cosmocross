@@ -5,7 +5,7 @@
 
 BIN=${0%/*}
 PROG=${0##*/}
-GCC_VERSION=14.1.0
+GCC_VERSION=16.2.0
 
 if [ "$1" = "--version" ]; then
 cat <<EOF
@@ -16,7 +16,7 @@ notice licenses, e.g. ISC, MIT, etc. Your compiled programs must embed
 our copyright notices. This toolchain is configured to do so default.
 Cosmopolitan comes with absolutely NO WARRANTY of any kind.
 For more information, see the Cosmopolitan LICENSE files.
-Copyright (C) 2022 Free Software Foundation, Inc.
+Copyright (C) 2026 Free Software Foundation, Inc.
 This launches GNU GCC/Binutils subprocesses, which is free software; see
 cosmocc's LICENSE files for source code and copying conditions. There is
 NO warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.

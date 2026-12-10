@@ -13,8 +13,8 @@ if [ "$1" = "--version" ]; then
   # note: only the underlying gnu compiler binaries are gpl
   #       our shell script is released with the isc license
   cat <<EOF
-$PROG (GNU Binutils) 2.38
-Copyright (C) 2022 Free Software Foundation, Inc.
+$PROG (GNU Binutils) 2.47
+Copyright (C) 2026 Free Software Foundation, Inc.
 This program is free software; you may redistribute it under the terms of
 the GNU General Public License version 3 or (at your option) any later version.
 This program has absolutely no warranty.

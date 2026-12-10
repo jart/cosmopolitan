@@ -9,7 +9,7 @@ reach a broader audience from the platform(s) of your choosing.
 
 ## What's Included
 
-This toolchain bundles GCC 14.1.0, Clang 19, Cosmopolitan Libc, LLVM
+This toolchain bundles GCC 16.2.0, Clang 23, Cosmopolitan Libc, LLVM
 LIBCXX, LLVM compiler-rt, and LLVM OpenMP. Additional libraries were
 provided by Musl Libc, and the venerable BSDs OSes. This lets you
 benefit from the awesome modern GCC compiler with the strongest GPL
@@ -26,7 +26,7 @@ bin/cosmocc -o hello hello.c  # creates multi-os multi-arch binary
 ```
 
 You now have an [actually portable
-executable](https://justine.lol/ape.html) that'll run on your host
+executable](https://jart.dev/ape.html) that'll run on your host
 system. If anything goes wrong, see the Gotchas and Troubleshoot
 sections below. It should have also outputted two ELF executables as
 well, named `hello.dbg` (x86-64 Linux ELF) and `hello.aarch64.elf`
@@ -470,10 +470,10 @@ EINVAL: ... }` in cases where constants like `EINVAL` are linkable
 symbols. Your code will be rewritten in such cases to use a series of if
 statements instead, so that Cosmopolitan Libc's system constants will
 work as expected. Our modifications to GNU GCC are published under the
-ISC license at <https://github.com/ahgamut/gcc/tree/portcosmo-14.1>. The
+ISC license at <https://github.com/jart/gcc/tree/portcosmo-16.2>. The
 binaries you see here were first published at
-<https://github.com/ahgamut/superconfigure/releases/tag/z0.0.60> which
-is regularly updated.
+<https://github.com/jart/superconfigure/releases/tag/z0.0.70> which is
+regularly updated.
 
 ## Legal
 
@@ -493,9 +493,9 @@ binaries. You can view them using tools like `less <bin/foo`.
 ## Contact
 
 For further questions and inquiries regarding this toolchain, feel free
-to contact Justine Tunney <jtunney@gmail.com>.
+to contact Justin Tunney <jtunney@gmail.com>.
 
 ## See Also
 
 - <https://cosmo.zip/> for downloadable binaries built with cosmocc
-- <https://github.com/ahgamut/superconfigure/> for cosmocc build recipes
+- <https://github.com/jart/superconfigure/> for cosmocc build recipes

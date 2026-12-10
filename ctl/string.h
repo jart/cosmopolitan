@@ -474,7 +474,7 @@ to_string(long double) noexcept;
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wliteral-suffix"
 inline ctl::string
-operator"" s(const char* s, size_t n)
+operator""s(const char* s, size_t n)
 {
     return ctl::string(s, n);
 }

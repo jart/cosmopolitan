@@ -36,9 +36,9 @@ _mm256_aesenclast_epi128 (__m256i __A, __m256i __B)
 #undef __DISABLE_VAES__
 #pragma GCC pop_options
 #endif
-#if !defined(__VAES__) || !defined(__AVX512F__) || !defined(__EVEX512__)
+#if !defined(__VAES__) || !defined(__AVX512F__)
 #pragma GCC push_options
-#pragma GCC target("vaes,avx512f,evex512")
+#pragma GCC target("vaes,avx512f")
 #define __DISABLE_VAESF__
 #endif
 extern __inline __m512i

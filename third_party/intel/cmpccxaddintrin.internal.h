@@ -43,8 +43,8 @@ _cmpccxadd_epi64 (long long *__A, long long __B, long long __C,
   return __builtin_ia32_cmpccxadd64 (__A, __B, __C, __D);
 }
 #else
-#define _cmpccxadd_epi32(A,B,C,D) __builtin_ia32_cmpccxadd ((int *) (A), (int) (B), (int) (C), (_CMPCCX_ENUM) (D))
-#define _cmpccxadd_epi64(A,B,C,D) __builtin_ia32_cmpccxadd64 ((long long *) (A), (long long) (B), (long long) (C), (_CMPCCX_ENUM) (D))
+#define _cmpccxadd_epi32(A,B,C,D) __builtin_ia32_cmpccxadd ((A), (int) (B), (int) (C), (_CMPCCX_ENUM) (D))
+#define _cmpccxadd_epi64(A,B,C,D) __builtin_ia32_cmpccxadd64 ((A), (long long) (B), (long long) (C), (_CMPCCX_ENUM) (D))
 #endif
 #ifdef __DISABLE_CMPCCXADD__
 #undef __DISABLE_CMPCCXADD__

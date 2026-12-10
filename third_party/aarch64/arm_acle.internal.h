@@ -27,32 +27,6 @@ _GCC_ARM_ACLE_DATA_FN (revsh, bswap16, int16_t, int16_t)
 _GCC_ARM_ACLE_DATA_FN (rev, bswap32, uint32_t, uint32_t)
 _GCC_ARM_ACLE_DATA_FN (revll, bswap64, uint64_t, uint64_t)
 #undef _GCC_ARM_ACLE_DATA_FN
-__extension__ extern __inline void
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__pld (void const volatile *__addr)
-{
-  return __builtin_aarch64_pld (__addr);
-}
-__extension__ extern __inline void
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__pli (void const volatile *__addr)
-{
-  return __builtin_aarch64_pli (__addr);
-}
-__extension__ extern __inline void
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__plix (unsigned int __cache, unsigned int __rettn,
- void const volatile *__addr)
-{
-  return __builtin_aarch64_plix (__cache, __rettn, __addr);
-}
-__extension__ extern __inline void
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__pldx (unsigned int __access, unsigned int __cache, unsigned int __rettn,
- void const volatile *__addr)
-{
-  return __builtin_aarch64_pldx (__access, __cache, __rettn, __addr);
-}
 __extension__ extern __inline unsigned long
 __attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
 __revl (unsigned long __value)
@@ -62,8 +36,21 @@ __revl (unsigned long __value)
   else
     return __rev (__value);
 }
+__extension__ extern __inline double
+__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
+__sqrt (double __x)
+{
+  return __builtin_aarch64_sqrtdf (__x);
+}
+__extension__ extern __inline float
+__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
+__sqrtf (float __x)
+{
+  return __builtin_aarch64_sqrtsf (__x);
+}
+#define __atomic_store_with_stshh(__addr, __value, __memory_order, __ret) __builtin_aarch64_stshh ((__addr), (__value), (__memory_order), (__ret))
 #pragma GCC push_options
-#pragma GCC target ("arch=armv8.3-a")
+#pragma GCC target ("+nothing+jscvt")
 __extension__ extern __inline int32_t
 __attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
 __jcvt (double __a)
@@ -71,8 +58,20 @@ __jcvt (double __a)
   return __builtin_aarch64_jcvtzs (__a);
 }
 #pragma GCC pop_options
+__extension__ extern __inline double
+__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
+__fma (double __x, double __y, double __z)
+{
+  return __builtin_fma (__x, __y, __z);
+}
+__extension__ extern __inline float
+__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
+__fmaf (float __x, float __y, float __z)
+{
+  return __builtin_fmaf (__x, __y, __z);
+}
 #pragma GCC push_options
-#pragma GCC target ("arch=armv8.5-a")
+#pragma GCC target ("+nothing+frintts")
 __extension__ extern __inline float
 __attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
 __rint32zf (float __a)
@@ -121,6 +120,19 @@ __rint64x (double __a)
 {
   return __builtin_aarch64_frint64xdf (__a);
 }
+#pragma GCC pop_options
+#pragma GCC push_options
+#pragma GCC target ("+nothing")
+#define _CHKFEAT_GCS 1
+__extension__ extern __inline uint64_t
+__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
+__chkfeat (uint64_t __feat)
+{
+  return __builtin_aarch64_chkfeat (__feat) ^ __feat;
+}
+#define __gcspr() __builtin_aarch64_gcspr ()
+#define __gcspopm() __builtin_aarch64_gcspopm ()
+#define __gcsss(__stack) __builtin_aarch64_gcsss (__stack)
 #pragma GCC pop_options
 #pragma GCC push_options
 #pragma GCC target ("+nothing+crc")
@@ -173,9 +185,6 @@ __crc32d (uint32_t __a, uint64_t __b)
   return __builtin_aarch64_crc32x (__a, __b);
 }
 #pragma GCC pop_options
-#ifdef __ARM_FEATURE_TME
-#pragma GCC push_options
-#pragma GCC target ("+nothing+tme")
 #define _TMFAILURE_REASON 0x00007fffu
 #define _TMFAILURE_RTRY 0x00008000u
 #define _TMFAILURE_CNCL 0x00010000u
@@ -187,35 +196,7 @@ __crc32d (uint32_t __a, uint64_t __b)
 #define _TMFAILURE_DBG 0x00400000u
 #define _TMFAILURE_INT 0x00800000u
 #define _TMFAILURE_TRIVIAL 0x01000000u
-__extension__ extern __inline uint64_t
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__tstart (void)
-{
-  return __builtin_aarch64_tstart ();
-}
-__extension__ extern __inline void
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__tcommit (void)
-{
-  __builtin_aarch64_tcommit ();
-}
-__extension__ extern __inline void
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__tcancel (const uint64_t __reason)
-{
-  __builtin_aarch64_tcancel (__reason);
-}
-__extension__ extern __inline uint64_t
-__attribute__ ((__always_inline__, __gnu_inline__, __artificial__))
-__ttest (void)
-{
-  return __builtin_aarch64_ttest ();
-}
-#pragma GCC pop_options
-#endif
-#ifdef __ARM_FEATURE_LS64
 typedef __arm_data512_t data512_t;
-#endif
 #pragma GCC push_options
 #pragma GCC target ("+nothing+rng")
 __extension__ extern __inline int
@@ -230,15 +211,6 @@ __rndrrs (uint64_t *__res)
 {
   return __builtin_aarch64_rndrrs (__res);
 }
-#pragma GCC pop_options
-#pragma GCC push_options
-#pragma GCC target ("+nothing+memtag")
-#define __arm_mte_create_random_tag(__ptr, __u64_mask) __builtin_aarch64_memtag_irg(__ptr, __u64_mask)
-#define __arm_mte_exclude_tag(__ptr, __u64_excluded) __builtin_aarch64_memtag_gmi(__ptr, __u64_excluded)
-#define __arm_mte_ptrdiff(__ptr_a, __ptr_b) __builtin_aarch64_memtag_subp(__ptr_a, __ptr_b)
-#define __arm_mte_increment_tag(__ptr, __u_offset) __builtin_aarch64_memtag_inc_tag(__ptr, __u_offset)
-#define __arm_mte_set_tag(__tagged_address) __builtin_aarch64_memtag_set_tag(__tagged_address)
-#define __arm_mte_get_tag(__address) __builtin_aarch64_memtag_get_tag(__address)
 #pragma GCC pop_options
 #define __arm_rsr(__regname) __builtin_aarch64_rsr (__regname)
 #define __arm_rsrp(__regname) __builtin_aarch64_rsrp (__regname)

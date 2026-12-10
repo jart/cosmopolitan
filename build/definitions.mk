@@ -79,6 +79,7 @@ TRADITIONAL =								\
 DEFAULT_CCFLAGS +=							\
 	-Wall								\
 	-Werror								\
+	-Wunused-but-set-variable=1					\
 	-fno-omit-frame-pointer						\
 	-frecord-gcc-switches
 

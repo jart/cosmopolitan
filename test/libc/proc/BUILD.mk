@@ -12,8 +12,8 @@ TEST_LIBC_PROC_OBJS =							\
 TEST_LIBC_PROC_COMS =							\
 	$(TEST_LIBC_PROC_SRCS:%.c=o/$(MODE)/%)
 
-TEST_LIBC_PROC_BINS =						\
-	$(TEST_LIBC_PROC_COMS)					\
+TEST_LIBC_PROC_BINS =							\
+	$(TEST_LIBC_PROC_COMS)						\
 	$(TEST_LIBC_PROC_COMS:%=%.dbg)
 
 TEST_LIBC_PROC_TESTS =							\
@@ -136,76 +136,87 @@ o/$(MODE)/test/libc/proc/life.dbg:					\
 		$(APE_NO_MODIFY_SELF)
 	@$(APELINK)
 
-o/$(MODE)/test/libc/proc/zipread.dbg:			\
-		$(LIBC_RUNTIME)					\
+o/$(MODE)/test/libc/proc/zipread.dbg:					\
+		$(LIBC_RUNTIME)						\
 		o/$(MODE)/test/libc/proc/zipread.o			\
-		o/$(MODE)/test/libc/mem/prog/life.elf.zip.o	\
-		$(CRT)						\
+		o/$(MODE)/test/libc/mem/prog/life.elf.zip.o		\
+		$(CRT)							\
 		$(APE)
 	@$(APELINK)
 
-o/$(MODE)/test/libc/proc/zipread.elf:				\
-		o/$(MODE)/tool/build/assimilate		\
-		o/$(MODE)/test/libc/proc/zipread		\
+o/$(MODE)/test/libc/proc/zipread.elf:					\
+		o/$(MODE)/tool/build/assimilate				\
+		o/$(MODE)/test/libc/proc/zipread			\
 		o/$(MODE)/tool/build/cp
-	@$(COMPILE) -wACP -T$@					\
-		o/$(MODE)/tool/build/cp				\
-		o/$(MODE)/test/libc/proc/zipread		\
+	@$(COMPILE) -wACP -T$@						\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/test/libc/proc/zipread			\
 		o/$(MODE)/test/libc/proc/zipread.elf
-	@$(COMPILE) -wAASSIMILATE -T$@				\
-		o/$(MODE)/tool/build/assimilate -bcef	\
+	@$(COMPILE) -wAASSIMILATE -T$@					\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/assimilate -bcef			\
 		o/$(MODE)/test/libc/proc/zipread.elf
 
-o/$(MODE)/test/libc/proc/echo.elf:				\
-		o/$(MODE)/tool/build/assimilate		\
-		o/$(MODE)/tool/build/echo		\
+o/$(MODE)/test/libc/proc/echo.elf:					\
+		o/$(MODE)/tool/build/assimilate				\
+		o/$(MODE)/tool/build/echo				\
 		o/$(MODE)/tool/build/cp
-	@$(COMPILE) -wACP -T$@					\
-		o/$(MODE)/tool/build/cp				\
-		o/$(MODE)/tool/build/echo		\
+	@$(COMPILE) -wACP -T$@						\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/tool/build/echo				\
 		o/$(MODE)/test/libc/proc/echo.elf
-	@$(COMPILE) -wAASSIMILATE -T$@				\
-		o/$(MODE)/tool/build/assimilate -bcef	\
+	@$(COMPILE) -wAASSIMILATE -T$@					\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/assimilate -bcef			\
 		o/$(MODE)/test/libc/proc/echo.elf
 
 o/$(MODE)/test/libc/proc/life-nozip:					\
-		o/$(MODE)/tool/build/cp			\
-		o/$(MODE)/tool/build/zipremove		\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/tool/build/zipremove				\
 		o/$(MODE)/test/libc/calls/life-nomod
-	@$(COMPILE) -wACP -T$@					\
-		o/$(MODE)/tool/build/cp				\
-		o/$(MODE)/test/libc/calls/life-nomod		\
+	@$(COMPILE) -wACP -T$@						\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/test/libc/calls/life-nomod			\
 		o/$(MODE)/test/libc/proc/life-nozip
-	@$(COMPILE) -wAZIPREMOVE -T$@				\
-		o/$(MODE)/tool/build/zipremove			\
+	@$(COMPILE) -wAZIPREMOVE -T$@					\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/zipremove				\
 		o/$(MODE)/test/libc/proc/life-nozip
 
 o/$(MODE)/test/libc/proc/life-nozip.elf:				\
-		o/$(MODE)/tool/build/cp			\
-		o/$(MODE)/tool/build/zipremove		\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/tool/build/zipremove				\
 		o/$(MODE)/test/libc/mem/prog/life.elf
-	@$(COMPILE) -wACP -T$@					\
-		o/$(MODE)/tool/build/cp				\
-		o/$(MODE)/test/libc/mem/prog/life.elf		\
+	@$(COMPILE) -wACP -T$@						\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/test/libc/mem/prog/life.elf			\
 		o/$(MODE)/test/libc/proc/life-nozip.elf
-	@$(COMPILE) -wAZIPREMOVE -T$@				\
-		o/$(MODE)/tool/build/zipremove			\
+	@$(COMPILE) -wAZIPREMOVE -T$@					\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/zipremove				\
 		o/$(MODE)/test/libc/proc/life-nozip.elf
 
-o/$(MODE)/test/libc/proc/noleaks.elf:				\
-		o/$(MODE)/tool/build/assimilate		\
-		o/$(MODE)/tool/build/cp			\
-		o/$(MODE)/tool/build/zipremove		\
+o/$(MODE)/test/libc/proc/noleaks.elf:					\
+		o/$(MODE)/tool/build/assimilate				\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/tool/build/zipremove				\
 		o/$(MODE)/test/libc/proc/noleaks
-	@$(COMPILE) -wACP -T$@					\
-		o/$(MODE)/tool/build/cp				\
-		o/$(MODE)/test/libc/proc/noleaks		\
+	@$(COMPILE) -wACP -T$@						\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/cp					\
+		o/$(MODE)/test/libc/proc/noleaks			\
 		o/$(MODE)/test/libc/proc/noleaks.elf
-	@$(COMPILE) -wAASSIMILATE -T$@				\
-		o/$(MODE)/tool/build/assimilate -bcef	\
+	@$(COMPILE) -wAASSIMILATE -T$@					\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/assimilate -bcef			\
 		o/$(MODE)/test/libc/proc/noleaks.elf
-	@$(COMPILE) -wAZIPREMOVE -T$@				\
-		o/$(MODE)/tool/build/zipremove			\
+	@$(COMPILE) -wAZIPREMOVE -T$@					\
+		$(EMULATE)						\
+		o/$(MODE)/tool/build/zipremove				\
 		o/$(MODE)/test/libc/proc/noleaks.elf
 
 o/$(MODE)/test/libc/proc/life.zip.o					\
@@ -213,12 +224,12 @@ o/$(MODE)/test/libc/proc/execve_test_prog1.zip.o			\
 o/$(MODE)/test/libc/proc/execve_test_prog2.zip.o			\
 o/$(MODE)/test/libc/proc/life-nozip.zip.o				\
 o/$(MODE)/test/libc/proc/life-nozip.elf.zip.o				\
-o/$(MODE)/test/libc/proc/life-pe.zip.o			\
+o/$(MODE)/test/libc/proc/life-pe.zip.o					\
 o/$(MODE)/test/libc/proc/echo.elf.zip.o					\
 o/$(MODE)/test/libc/proc/noleaks.elf.zip.o				\
 o/$(MODE)/test/libc/proc/zipread.elf.zip.o				\
-o/$(MODE)/test/libc/proc/zipread.zip.o: private		\
-		ZIPOBJ_FLAGS +=					\
+o/$(MODE)/test/libc/proc/zipread.zip.o: private				\
+		ZIPOBJ_FLAGS +=						\
 			-B
 
 o/$(MODE)/test/libc/proc/execve_test.runs:				\

@@ -130,7 +130,7 @@ o/$(MODE)/%.lua.runs: %.lua o/$(MODE)/tool/net/redbean
 # will actually be displayed.
 
 o/$(MODE)/%.runs: o/$(MODE)/%
-	@$(COMPILE) -ACHECK -wtT$@ $< $(TESTARGS)
+	@$(COMPILE) -ACHECK -wtT$@ $(EMULATE) $< $(TESTARGS)
 
 ################################################################################
 # ELF ZIP FILES

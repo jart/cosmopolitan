@@ -29,7 +29,7 @@ DEDUPE=o/$(mode)/tool/build/dedupe
 AMD64=${2:-x86_64}
 ARM64=${3:-aarch64}
 NPROC=$(($(_nproc)/2))
-GCCVER=14.1.0
+GCCVER=16.2.0
 
 if ! MAKE=$(command -v gmake); then
   if ! MAKE=$(command -v make); then
@@ -38,7 +38,7 @@ if ! MAKE=$(command -v gmake); then
   fi
 fi
 
-$MAKE -j$NPROC m= \
+$MAKE -j$NPROC m=$(mode) \
   $APELINK $DEDUPE
 
 if ! APE=$(command -v ape); then
@@ -79,6 +79,8 @@ $MAKE -j$NPROC m=$AMD64 \
   o/$AMD64/tool/build/mkdeps.dbg \
   o/$AMD64/tool/build/zipobj.dbg \
   o/$AMD64/tool/build/apelink.dbg \
+  o/$AMD64/tool/build/elf2pe.dbg \
+  o/$AMD64/tool/build/dedupe.dbg \
   o/$AMD64/tool/build/pecheck.dbg \
   o/$AMD64/tool/build/ar.dbg \
   o/$AMD64/tool/build/chmod.dbg \
@@ -182,6 +184,8 @@ $MAKE -j$NPROC m=$ARM64 \
   o/$ARM64/tool/build/ar.dbg \
   o/$ARM64/tool/build/chmod.dbg \
   o/$ARM64/tool/build/cocmd.dbg \
+  o/$ARM64/tool/build/dedupe.dbg \
+  o/$ARM64/tool/build/elf2pe.dbg \
   o/$ARM64/tool/build/compile.dbg \
   o/$ARM64/tool/build/cp.dbg \
   o/$ARM64/tool/build/echo.dbg \
@@ -283,25 +287,25 @@ fetch() {
 OLD=$PWD
 cd "$OUTDIR/"
 if [ ! -x bin/x86_64-linux-cosmo-gcc ]; then
-  fetch https://github.com/ahgamut/superconfigure/releases/download/z0.0.60/aarch64-gcc.zip 6a07f915ec0296cd33b3142e75c00ed1a7072c75d92c82a0c0b5f5df2cff0dd2 &
-  fetch https://github.com/ahgamut/superconfigure/releases/download/z0.0.60/x86_64-gcc.zip cbb1659c56a0a4f95a71f59f94693515000d3dd53f79a597acacd53cbad2c7d8 &
-  fetch https://github.com/ahgamut/superconfigure/releases/download/z0.0.60/llvm.zip d42c2e46204d4332975d2d7464c5df63c898c34f8d9d2b83c168c14705ca8edd &
+  fetch https://cosmo.zip/pub/superconfigure/z0.0.70/aarch64-gcc.zip 354aa2bf07c1faea75a29c2c5ad2bdeb58defc1654dca54e8c0f4bbd78ee88e3 &
+  fetch https://cosmo.zip/pub/superconfigure/z0.0.70/x86_64-gcc.zip 5afb341f1e364efe7c5eb9e0a4f64eafe723792b78bf658314c0c8bcf0abb682 &
+  fetch https://cosmo.zip/pub/superconfigure/z0.0.70/llvm.zip 58078dfc3a531c192e07dc1151cc36bd929217a73a492bfaaffcc38f520f2d18 &
   wait
   unzip aarch64-gcc.zip &
   unzip x86_64-gcc.zip &
-  unzip llvm.zip bin/clang-19 bin/clang-format &
+  unzip llvm.zip bin/clang-23 bin/clang-format &
   wait
   rm -f aarch64-gcc.zip
   rm -f x86_64-gcc.zip
   rm -f llvm.zip
-  mv bin/clang-19 libexec/clang  # use `cosmocc -mclang` instead
+  mv bin/clang-23 libexec/clang  # use `cosmocc -mclang` instead
 fi
 rm -f bin/*-cpp
 rm -f bin/*-gcc-*
 rm -f bin/*-gprof
 rm -f bin/*-strings
 cd "$OLD"
-$DEDUPE -s "$OUTDIR/"
+$APE $DEDUPE -s "$OUTDIR/"
 
 for arch in $AMD64 $ARM64; do
   mkdir -p "$OUTDIR/$arch-linux-cosmo/lib/"
@@ -382,7 +386,7 @@ cp -f o/$ARM64/ape/ape.elf "$OUTDIR/bin/ape-aarch64.elf"
 
 for x in assimilate march-native mktemper fixupobj zipcopy apelink pecheck mkdeps zipobj \
          ar chmod cocmd cp echo gzip objbincopy package rm touch mkdir compile sha256sum \
-         resymbol tlscc; do
+         resymbol tlscc dedupe elf2pe; do
   $APE $APELINK \
     -l o/$AMD64/ape/ape.elf \
     -l o/$ARM64/ape/ape.elf \
