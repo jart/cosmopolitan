@@ -13,6 +13,7 @@ EXAMPLES_FILES := $(wildcard examples/*)
 EXAMPLES_MAINS_S = $(filter %.S,$(EXAMPLES_FILES))
 EXAMPLES_MAINS_C = $(filter %.c,$(EXAMPLES_FILES))
 EXAMPLES_MAINS_CC = $(filter %.cc,$(EXAMPLES_FILES))
+EXAMPLES_INCS = $(filter %.inc,$(EXAMPLES_FILES))
 
 EXAMPLES_SRCS =							\
 	$(EXAMPLES_MAINS_S)					\
@@ -166,7 +167,4 @@ o/$(MODE)/usr/share/dict/words:					\
 
 .PHONY: o/$(MODE)/examples
 o/$(MODE)/examples:						\
-		o/$(MODE)/examples/package			\
-		o/$(MODE)/examples/pylife			\
-		o/$(MODE)/examples/pyapp			\
 		$(EXAMPLES_BINS)

@@ -353,8 +353,6 @@ include tool/curl/BUILD.mk
 include third_party/qemu/BUILD.mk
 include third_party/libcxxabi/test/BUILD.mk
 include examples/BUILD.mk
-include examples/pyapp/BUILD.mk
-include examples/pylife/BUILD.mk
 include tool/decode/lib/BUILD.mk
 include tool/decode/BUILD.mk
 include tool/lambda/lib/BUILD.mk
@@ -399,8 +397,6 @@ include test/dsp/core/BUILD.mk
 include test/dsp/scale/BUILD.mk
 include test/dsp/tty/BUILD.mk
 include test/dsp/BUILD.mk
-include examples/package/lib/BUILD.mk
-include examples/package/BUILD.mk
 #-φ-examples/package/new.sh
 include test/BUILD.mk
 
