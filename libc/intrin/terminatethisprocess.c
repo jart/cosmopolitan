@@ -36,6 +36,7 @@
 #include "libc/runtime/internal.h"
 #include "libc/sysv/consts/sig.h"
 #include "libc/sysv/pib.h"
+#include "libc/thread/tls.h"
 #ifdef __x86_64__
 
 __msabi extern typeof(DeleteFile) *const __imp_DeleteFileW;
@@ -43,11 +44,19 @@ __msabi extern typeof(GetCurrentThreadId) *const __imp_GetCurrentThreadId;
 __msabi extern typeof(TerminateProcess) *const __imp_TerminateProcess;
 __msabi extern typeof(UnmapViewOfFile) *const __imp_UnmapViewOfFile;
 
-atomic_ulong __fake_process_signals;
+extern atomic_ulong __fake_process_signals;
 alignas(64) static atomic_ulong __sig_lock_obj;
 
+// bare metal shares the windows signal code but has no win32 imports
+textwindows static unsigned __sig_lock_tid(void) {
+  unsigned tid;
+  if (IsMetal())
+    return (tid = __get_tls()->tib_ptid) ? tid : 1;  // 0 means unlocked
+  return __imp_GetCurrentThreadId();
+}
+
 textwindows static bool __sig_trylock(void) {
-  unsigned tid = __imp_GetCurrentThreadId();
+  unsigned tid = __sig_lock_tid();
   unsigned long word =
       atomic_load_explicit(&__sig_lock_obj, memory_order_relaxed);
   if (!word) {
@@ -75,7 +84,7 @@ textwindows void __sig_unlock(void) {
     unsigned long word =
         atomic_load_explicit(&__sig_lock_obj, memory_order_relaxed);
 #ifdef MODE_DBG
-    if ((unsigned)word != __imp_GetCurrentThreadId()) {
+    if ((unsigned)word != __sig_lock_tid()) {
       atomic_store_explicit(&__sig_lock_obj, 0, memory_order_relaxed);
       __imp_TerminateProcess(-1, 157);
       __builtin_unreachable();

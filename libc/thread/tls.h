@@ -102,6 +102,9 @@ forceinline pureconst struct CosmoTib *__get_tls(void) {
 forceinline pureconst struct CosmoTib *__get_tls_win32(void) {
 #ifdef __x86_64__
   struct CosmoTib *tib;
+  // bare metal shares windows signal code but keeps its tib in %fs
+  if (IsMetal())
+    return __get_tls();
   __asm__("mov\t%%gs:0x1480(,%1,8),%0"
           : "=r"(tib)
           : "r"((long)__tls_index)

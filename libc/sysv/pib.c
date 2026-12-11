@@ -18,7 +18,13 @@
 #include "libc/intrin/likely.h"
 #include "libc/thread/tls.h"
 
-struct CosmoPib __pib;
+// process-wide pending signals for platforms that don't share them via
+// a memory mapping (e.g. bare metal, or windows if the mapping failed)
+atomic_ulong __fake_process_signals;
+
+struct CosmoPib __pib = {
+    .sigpending = &__fake_process_signals,
+};
 
 /**
  * Returns process information block.
