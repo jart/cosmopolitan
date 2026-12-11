@@ -1,4 +1,4 @@
-// Copyright 2025 Justine Alexandra Roberts Tunney
+// Copyright 2026 Justin Alexander Roberts Tunney
 //
 // Permission to use, copy, modify, and/or distribute this software for
 // any purpose with or without fee is hereby granted, provided that the
@@ -50,7 +50,7 @@
  * @fileoverview Fast ZIP Archive Creator
  *
  * This is like the standard `zip` command except it's multithreaded.
- * Justine made this program because `zip -ry9 ../cosmocc.zip .` takes
+ * Justin made this program because `zip -ry9 ../cosmocc.zip .` takes
  * 198 seconds to run whereas `fasterzip -ry9 ../ccc.zip .` takes two.
  * We're talking about a 422mb .zip archive here. It's also interesting
  * that our command only needs 18mb of peak RSS memory, whereas Info-ZIP
@@ -104,7 +104,7 @@
  */
 
 static const char *const help = "\
-Copyright 2025 Justine Alexandra Roberts Tunney - ISC license\n\
+Copyright 2026 Justin Alexander Roberts Tunney - ISC license\n\
 FasterZIP 1.0 (2025-03-21). Usage:\n\
 fasterzip [FLAGS...] [-a alignment] [-n suffixes] [PATH...]\n\
   The default action is to add or replace zipfile entries from list.\n\

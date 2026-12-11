@@ -1,4 +1,4 @@
-// Copyright 2025 Justine Alexandra Roberts Tunney
+// Copyright 2026 Justin Alexander Roberts Tunney
 //
 // Permission to use, copy, modify, and/or distribute this software for
 // any purpose with or without fee is hereby granted, provided that the
@@ -44,7 +44,7 @@
 #include "third_party/zlib/zlib.h"
 
 static const char *const help = "\
-Copyright 2025 Justine Alexandra Roberts Tunney - ISC license\n\
+Copyright 2026 Justin Alexander Roberts Tunney - ISC license\n\
 Cosmopolitan's multithreaded unzip command. Usage:\n\
 fasterunzip [FLAGS...] ARCHIVE [ASSET...]\n\
   -j    remove directory components from extracted assets\n\
@@ -669,10 +669,7 @@ void Unzip(const char *zpath) {
         pread(zfd, last64, kZipCdir64HdrMinSize,
               ZIP_LOCATE64_OFFSET(last64 + i)) == (long)kZipCdir64HdrMinSize &&
         ZIP_READ32(last64) == kZipCdir64HdrMagic &&
-        ZIP_CDIR64_VERSIONNEED(last64) >= kZipEra2001 &&
         ZIP_CDIR64_RECORDS(last64) == ZIP_CDIR64_RECORDSONDISK(last64)) {
-      if (ZIP_CDIR64_VERSIONNEED(last64) > kZipEra2001)
-        Die(zpath, "zip archive requires unsupported features");
       cnt = ZIP_CDIR64_RECORDS(last64);
       off = ZIP_CDIR64_OFFSET(last64);
       amt = ZIP_CDIR64_SIZE(last64);
@@ -712,8 +709,6 @@ void Unzip(const char *zpath) {
     if (!(endswith(name, "/") ||
           S_ISDIR(GetZipCfileMode(cdir + entry_offset)))) {
       if (IsDesired(name)) {
-        if (ZIP_CFILE_VERSIONNEED(last64) > kZipEra2001)
-          Die(zpath, "zip artifact requires unsupported features");
         struct Job *job = Malloc(sizeof(struct Job));
         job->cfile = cdir + entry_offset;
         job->zpath = zpath;
