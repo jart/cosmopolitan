@@ -18,6 +18,7 @@
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/calls/calls.h"
 #include "libc/calls/struct/rlimit.h"
+#include "libc/calls/struct/timespec.h"
 #include "libc/calls/syscall-sysv.internal.h"
 #include "libc/calls/syscall_support-sysv.internal.h"
 #include "libc/dce.h"
@@ -86,10 +87,6 @@ static const char *DecodeMagnum(const char *p, long *r) {
 wontreturn textstartup void cosmo(long *sp, struct Syslib *m1, char *exename,
                                   int os, long *is_freebsd) {
 
-  // get startup timestamp as early as possible
-  // its used by --strace and also kprintf() %T
-  kStartTsc = rdtsc();
-
   // enable enough tls to survive until it can be allocated properly
   struct CosmoTib tib = {
       .tib_self = &tib,
@@ -148,6 +145,16 @@ wontreturn textstartup void cosmo(long *sp, struct Syslib *m1, char *exename,
     magnums = syscon_linux;
   } else {
     notpossible;
+  }
+
+  // get startup timestamp as early as possible
+  // its used by --strace and also kprintf() %T
+  if (IsXnuSilicon()) {
+    struct timespec ts;
+    __syslib->__clock_gettime(0, &ts);
+    kStartTsc = ts.tv_sec * 1000000000ull + ts.tv_nsec;
+  } else {
+    kStartTsc = rdtsc();
   }
 
   // setup system magic numbers

@@ -79,16 +79,16 @@ struct ms_patch {
   unsigned char detune; /* twin oscillator detune in cents (0 = off) */
   float attack_s;
   float decay_s;
-  float sustain;        /* 0..1 */
+  float sustain; /* 0..1 */
   float release_s;
-  float cutoff_mult;    /* filter cutoff multiple of fundamental */
-  float filter_env;     /* extra cutoff multiple during attack/decay */
+  float cutoff_mult; /* filter cutoff multiple of fundamental */
+  float filter_env;  /* extra cutoff multiple during attack/decay */
   float filter_decay_s;
-  float resonance;      /* SVF damping (0.5..1.4; lower = more resonant) */
-  float fm_ratio;       /* modulator harmonic ratio (for WAVE_FM) */
-  float fm_index;       /* peak modulation index in radians */
-  float drive;          /* soft overdrive gain (>1 for distorted guitar) */
-  float gain;           /* patch loudness trim */
+  float resonance; /* SVF damping (0.5..1.4; lower = more resonant) */
+  float fm_ratio;  /* modulator harmonic ratio (for WAVE_FM) */
+  float fm_index;  /* peak modulation index in radians */
+  float drive;     /* soft overdrive gain (>1 for distorted guitar) */
+  float gain;      /* patch loudness trim */
 };
 
 struct ms_channel {
@@ -97,14 +97,14 @@ struct ms_channel {
   unsigned char expression; /* CC11 (0..127) */
   unsigned char pan;        /* CC10 (0..127, 64 = center) */
   unsigned char mod;        /* CC1 vibrato depth (0..127) */
-  unsigned char brightness; /* CC74 filter cutoff offset (0..127, 64 = neutral) */
+  unsigned char brightness; /* CC74 filter cutoff offset (0..127, 64=neutral) */
   unsigned char pedal;      /* CC64 sustain pedal (0/1) */
   unsigned char rpn_msb;    /* CC101 / CC100 selected RPN (127 = none) */
   unsigned char rpn_lsb;
-  int bend;                 /* pitch wheel, -8192..8191 */
-  float bend_range;         /* RPN 0: semitones at full wheel (default 2) */
-  float gain_smooth;        /* smoothed combined CC7*CC11 gain */
-  float pan_l;              /* smoothed CC10 gains */
+  int bend;          /* pitch wheel, -8192..8191 */
+  float bend_range;  /* RPN 0: semitones at full wheel (default 2) */
+  float gain_smooth; /* smoothed combined CC7*CC11 gain */
+  float pan_l;       /* smoothed CC10 gains */
   float pan_r;
 };
 
@@ -130,14 +130,14 @@ struct ms_voice {
   float rel_mul;
   float fdecay_mul;
   float detune_mul;
-  float svf_ic1;    /* 2-pole TPT SVF integrator state 1 */
-  float svf_ic2;    /* 2-pole TPT SVF integrator state 2 */
-  float hp_prev_x;  /* 1-pole highpass state for hats/snare noise */
+  float svf_ic1;   /* 2-pole TPT SVF integrator state 1 */
+  float svf_ic2;   /* 2-pole TPT SVF integrator state 2 */
+  float hp_prev_x; /* 1-pole highpass state for hats/snare noise */
   float hp_prev_y;
-  float drum_f0;    /* drum start frequency */
-  float drum_f1;    /* drum end frequency */
-  float drum_t;     /* elapsed seconds for clap multi-burst */
-  float out_l;      /* last rendered output, handed to the declick tail on a hard cut */
+  float drum_f0; /* drum start frequency */
+  float drum_f1; /* drum end frequency */
+  float drum_t;  /* elapsed seconds for clap multi-burst */
+  float out_l;   /* last rendered output, handed to declick tail on hard cut */
   float out_r;
 };
 
@@ -155,7 +155,7 @@ struct midi_synth {
   struct ms_voice voices[MS_MAX_VOICES];
 };
 
-static const float MS_TAU = 6.2831853071795864769f;
+static const float MS_TAU = 2 * M_PIf;
 
 /* Per-voice level: four full-velocity, centred voices at CC7=127 peak at the
  * soft clipper's 0.75 knee (measured on the flute: 4 x 0.1875). */
@@ -220,7 +220,8 @@ static inline float ms_softclip(float x) {
 }
 
 static float ms_channel_target_gain(const struct ms_channel *c) {
-  float v = ((float)c->volume * (float)c->expression) * (1.0f / (127.0f * 127.0f));
+  float v =
+      ((float)c->volume * (float)c->expression) * (1.0f / (127.0f * 127.0f));
   return v * v; /* concave GM volume/expression curve */
 }
 
@@ -229,8 +230,7 @@ static void ms_channel_pan(const struct ms_channel *c, float *l, float *r) {
   float pos = c->pan <= 64 ? (float)c->pan * (1.0f / 128.0f)
                            : 0.5f + (float)(c->pan - 64) * (1.0f / 126.0f);
   float ang = pos * 1.57079632679f;
-  *l = cosf(ang);
-  *r = sinf(ang);
+  sincosf(ang, r, l);
 }
 
 /* One-pole step toward target that lands on it exactly, so the state never
@@ -243,8 +243,8 @@ static inline float ms_smooth(float x, float target, float a) {
 static struct ms_patch ms_gm_patch(int prog) {
   /* Default warm polyphonic patch. */
   struct ms_patch p = {
-      WAVE_SAW, 0, 0.008f, 0.35f, 0.55f, 0.14f,
-      6.0f,     4.0f, 0.22f, 1.15f, 2.0f, 0.0f, 1.0f, 0.85f,
+      WAVE_SAW, 0,     0.008f, 0.35f, 0.55f, 0.14f, 6.0f,
+      4.0f,     0.22f, 1.15f,  2.0f,  0.0f,  1.0f,  0.85f,
   };
   int fam = (prog >> 3) & 15;
   switch (fam) {
@@ -311,7 +311,7 @@ static struct ms_patch ms_gm_patch(int prog) {
       p.resonance = (prog >= 38) ? 0.85f : 1.2f;
       p.gain = 1.05f;
       break;
-    case 5: /* 40..47 Solo Strings */
+    case 5:             /* 40..47 Solo Strings */
       if (prog == 45) { /* Pizzicato */
         p.wave = WAVE_TRI;
         p.attack_s = 0.003f;
@@ -491,11 +491,16 @@ static void ms_init_drum(struct ms_voice *v, int note) {
     v->drum_kind = DRUM_RIDE;
     v->patch.decay_s = 0.60f;
     v->patch.gain = 0.58f;
-  } else if (note == 41 || note == 43 || note == 45 ||
-             note == 47 || note == 48 || note == 50) {
-    static const float tom_hz[6] = {78.0f, 92.0f, 110.0f, 132.0f, 156.0f, 188.0f};
-    int idx = note == 41 ? 0 : note == 43 ? 1 : note == 45 ? 2 :
-              note == 47 ? 3 : note == 48 ? 4 : 5;
+  } else if (note == 41 || note == 43 || note == 45 || note == 47 ||
+             note == 48 || note == 50) {
+    static const float tom_hz[6] = {78.0f,  92.0f,  110.0f,
+                                    132.0f, 156.0f, 188.0f};
+    int idx = note == 41   ? 0
+              : note == 43 ? 1
+              : note == 45 ? 2
+              : note == 47 ? 3
+              : note == 48 ? 4
+                           : 5;
     v->drum_kind = DRUM_TOM;
     v->drum_f0 = tom_hz[idx] * 1.55f;
     v->drum_f1 = tom_hz[idx];
@@ -513,8 +518,10 @@ static void ms_init_drum(struct ms_voice *v, int note) {
   }
 }
 
-/* Moves a voice into a short release; never lengthens a release already faster. */
-static void ms_fast_release(struct midi_synth *s, struct ms_voice *v, float tau_s) {
+/* Moves a voice into a short release; never lengthens a release already faster.
+ */
+static void ms_fast_release(struct midi_synth *s, struct ms_voice *v,
+                            float tau_s) {
   float mul = expf(-s->inv_sr / tau_s);
   v->held_by_pedal = 0;
   v->stage = ENV_RELEASE;
@@ -641,11 +648,18 @@ static void ms_note_on(struct midi_synth *s, int ch, int note, int vel) {
     v->patch = ms_gm_patch(s->ch[ch].program);
     v->base_freq = 440.0f * exp2f((float)(note - 69) * (1.0f / 12.0f));
   }
-  v->attack_inc = s->inv_sr / (v->patch.attack_s > 0.001f ? v->patch.attack_s : 0.001f);
-  v->decay_mul = expf(-s->inv_sr / (v->patch.decay_s > 0.005f ? v->patch.decay_s : 0.005f));
-  v->rel_mul = expf(-s->inv_sr / (v->patch.release_s > 0.005f ? v->patch.release_s : 0.005f));
-  v->fdecay_mul = v->patch.filter_decay_s > 0.0f ? expf(-s->inv_sr / v->patch.filter_decay_s) : 1.0f;
-  v->detune_mul = v->patch.detune > 0 ? exp2f((float)v->patch.detune * (1.0f / 1200.0f)) : 1.0f;
+  v->attack_inc =
+      s->inv_sr / (v->patch.attack_s > 0.001f ? v->patch.attack_s : 0.001f);
+  v->decay_mul = expf(-s->inv_sr /
+                      (v->patch.decay_s > 0.005f ? v->patch.decay_s : 0.005f));
+  v->rel_mul = expf(
+      -s->inv_sr / (v->patch.release_s > 0.005f ? v->patch.release_s : 0.005f));
+  v->fdecay_mul = v->patch.filter_decay_s > 0.0f
+                      ? expf(-s->inv_sr / v->patch.filter_decay_s)
+                      : 1.0f;
+  v->detune_mul = v->patch.detune > 0
+                      ? exp2f((float)v->patch.detune * (1.0f / 1200.0f))
+                      : 1.0f;
 }
 
 static void ms_note_off(struct midi_synth *s, int ch, int note) {
@@ -730,7 +744,7 @@ void midi_synth_message(struct midi_synth *s, unsigned status, unsigned value) {
               ms_kill_voice(s, &s->voices[i]);
           }
           break;
-        case 6: /* Data Entry MSB */
+        case 6:  /* Data Entry MSB */
         case 38: /* Data Entry LSB */
           if (s->ch[ch].rpn_msb == 0 && s->ch[ch].rpn_lsb == 0) { /* RPN 0 */
             float semis = floorf(s->ch[ch].bend_range);
@@ -752,7 +766,8 @@ void midi_synth_message(struct midi_synth *s, unsigned status, unsigned value) {
         case 101:
           s->ch[ch].rpn_msb = (unsigned char)b;
           break;
-        case 121: /* Reset All Controllers (RP-015: not volume, pan, CC70-79 or RPN values) */
+        case 121: /* Reset All Controllers (RP-015: not volume, pan, CC70-79 or
+                     RPN values) */
           s->ch[ch].expression = 127;
           s->ch[ch].mod = 0;
           s->ch[ch].bend = 0;
@@ -760,7 +775,8 @@ void midi_synth_message(struct midi_synth *s, unsigned status, unsigned value) {
           ms_pedal_up(s, ch); /* releases notes the pedal was holding */
           break;
         case 123: /* All Notes Off */
-        case 124: /* Omni Off, Omni On, Mono On and Poly On imply All Notes Off */
+        case 124: /* Omni Off, Omni On, Mono On and Poly On imply All Notes Off
+                   */
         case 125:
         case 126:
         case 127:
@@ -848,8 +864,10 @@ static float ms_step_drum(struct midi_synth *s, struct ms_voice *v) {
       float f2 = v->drum_kind == DRUM_RIDE ? 3910.0f : 2963.0f;
       v->phase += f1 * dt_s;
       v->phase2 += f2 * dt_s;
-      if (v->phase >= 1.0f) v->phase -= 1.0f;
-      if (v->phase2 >= 1.0f) v->phase2 -= 1.0f;
+      if (v->phase >= 1.0f)
+        v->phase -= 1.0f;
+      if (v->phase2 >= 1.0f)
+        v->phase2 -= 1.0f;
       float ring = sinf(MS_TAU * v->phase + 1.4f * sinf(MS_TAU * v->phase2));
       out = 0.65f * hp + 0.35f * ring;
       break;
@@ -857,8 +875,10 @@ static float ms_step_drum(struct midi_synth *s, struct ms_voice *v) {
     case DRUM_COWBELL: {
       v->phase += 540.0f * dt_s;
       v->phase2 += 800.0f * dt_s;
-      if (v->phase >= 1.0f) v->phase -= 1.0f;
-      if (v->phase2 >= 1.0f) v->phase2 -= 1.0f;
+      if (v->phase >= 1.0f)
+        v->phase -= 1.0f;
+      if (v->phase2 >= 1.0f)
+        v->phase2 -= 1.0f;
       out = 0.5f * ((v->phase < 0.5f ? 1.0f : -1.0f) +
                     (v->phase2 < 0.5f ? 1.0f : -1.0f));
       break;
@@ -879,7 +899,8 @@ int midi_synth_active(const struct midi_synth *s) {
   return 0;
 }
 
-void midi_synth_render(struct midi_synth *s, float *out, int frames, int channels) {
+void midi_synth_render(struct midi_synth *s, float *out, int frames,
+                       int channels) {
   float inv_sr = s->inv_sr;
   float smooth_a = 1.0f - expf(-inv_sr / 0.004f);
   float dc_mul = expf(-inv_sr / 0.003f);
@@ -894,9 +915,10 @@ void midi_synth_render(struct midi_synth *s, float *out, int frames, int channel
                       ? 1.0f
                       : exp2f((float)s->ch[ch].bend * s->ch[ch].bend_range *
                               (1.0f / (8192.0f * 12.0f)));
-    ch_cc74[ch] = s->ch[ch].brightness == 64
-                      ? 1.0f
-                      : exp2f(((float)s->ch[ch].brightness - 64.0f) * (1.0f / 32.0f));
+    ch_cc74[ch] =
+        s->ch[ch].brightness == 64
+            ? 1.0f
+            : exp2f(((float)s->ch[ch].brightness - 64.0f) * (1.0f / 32.0f));
   }
 
   for (int i = 0; i < frames; ++i) {
@@ -991,7 +1013,8 @@ void midi_synth_render(struct midi_synth *s, float *out, int frames, int channel
             v->phase2 += dt2;
             if (v->phase2 >= 1.0f)
               v->phase2 -= 1.0f;
-            float mod = sinf(MS_TAU * v->phase2) * (p->fm_index * (0.15f + 0.85f * v->fenv) * v->velocity);
+            float mod = sinf(MS_TAU * v->phase2) *
+                        (p->fm_index * (0.15f + 0.85f * v->fenv) * v->velocity);
             sig = sinf(MS_TAU * v->phase + mod);
             break;
           }
@@ -1010,8 +1033,8 @@ void midi_synth_render(struct midi_synth *s, float *out, int frames, int channel
           if (v->phase3 >= 1.0f)
             v->phase3 -= 1.0f;
           float sig2 = p->wave == WAVE_SQUARE ? ms_square(v->phase3, dt2)
-                     : p->wave == WAVE_TRI    ? ms_tri(v->phase3)
-                     : p->wave == WAVE_SINE   ? sinf(MS_TAU * v->phase3)
+                       : p->wave == WAVE_TRI  ? ms_tri(v->phase3)
+                       : p->wave == WAVE_SINE ? sinf(MS_TAU * v->phase3)
                                               : ms_saw(v->phase3, dt2);
           sig = 0.55f * sig + 0.45f * sig2;
         }
@@ -1020,10 +1043,13 @@ void midi_synth_render(struct midi_synth *s, float *out, int frames, int channel
           sig = tanhf(sig * p->drive) / tanhf(p->drive);
         }
 
-        /* Unconditionally stable 2-pole TPT SVF lowpass (tracks key, velocity, env, CC74). */
-        float cut_mult = (p->cutoff_mult + p->filter_env * v->fenv * (0.4f + 0.6f * v->velocity)) * ch_cc74[v->channel];
+        /* Unconditionally stable 2-pole TPT SVF lowpass (tracks key, velocity,
+         * env, CC74). */
+        float cut_mult = (p->cutoff_mult + p->filter_env * v->fenv *
+                                               (0.4f + 0.6f * v->velocity)) *
+                         ch_cc74[v->channel];
         float cut = ms_clampf(freq * cut_mult, 80.0f, max_cut);
-        float w = 3.14159265f * cut * inv_sr;
+        float w = M_PIf * cut * inv_sr;
         /* Pade approximation of tan(w) accurate to <1% for w <= 0.40*pi. */
         float w2 = w * w;
         float g = w * (15.0f - w2) / (15.0f - 6.0f * w2);
@@ -1041,7 +1067,8 @@ void midi_synth_render(struct midi_synth *s, float *out, int frames, int channel
 
       /* Squared velocity is the DLS default (40 log10) loudness curve; timbre
        * (FM index, filter envelope) keeps linear velocity. */
-      float amp = v->env * v->velocity * v->velocity * c->gain_smooth * p->gain * MS_VOICE_GAIN;
+      float amp = v->env * v->velocity * v->velocity * c->gain_smooth *
+                  p->gain * MS_VOICE_GAIN;
       v->out_l = sig * amp * c->pan_l;
       v->out_r = sig * amp * c->pan_r;
       mix_l += v->out_l;

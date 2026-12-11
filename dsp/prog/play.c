@@ -48,12 +48,15 @@ void usage(FILE *f) {
           program_invocation_short_name);
 }
 
-static int write_frames(struct CosmoAudio *ca, const float *pcm, int n, int channels) {
+static int write_frames(struct CosmoAudio *ca, const float *pcm, int n,
+                        int channels) {
   while (n && !gotsig) {
     int available = 1;
-    if (cosmoaudio_poll(ca, NULL, &available) < 0) return 0;
+    if (cosmoaudio_poll(ca, NULL, &available) < 0)
+      return 0;
     int wrote = cosmoaudio_write(ca, pcm, n < available ? n : available);
-    if (wrote <= 0) return 0;
+    if (wrote <= 0)
+      return 0;
     pcm += wrote * channels;
     n -= wrote;
   }
@@ -63,7 +66,8 @@ static int write_frames(struct CosmoAudio *ca, const float *pcm, int n, int chan
 static int is_midi(const char *path) {
   unsigned char tag[4];
   FILE *file = fopen(path, "rb");
-  if (!file) return 0;
+  if (!file)
+    return 0;
   int midi = fread(tag, 1, 4, file) == 4 && !memcmp(tag, "MThd", 4);
   fclose(file);
   return midi;
@@ -83,7 +87,8 @@ static int render_until(struct CosmoAudio *ca, struct midi_synth *synth,
   return 1;
 }
 
-static int play_midi(struct CosmoAudio *ca, const char *path, int rate, int channels) {
+static int play_midi(struct CosmoAudio *ca, const char *path, int rate,
+                     int channels) {
   size_t count;
   struct midi_message *events;
   if (!midi_read_messages(path, &events, &count)) {
@@ -97,13 +102,16 @@ static int play_midi(struct CosmoAudio *ca, const char *path, int rate, int chan
     ok = 1;
     for (size_t i = 0; i < count && ok && !gotsig; ++i) {
       double target = events[i].seconds * (double)rate;
-      if (target >= 0x1p64) { ok = 0; break; }
+      if (target >= 0x1p64) {
+        ok = 0;
+        break;
+      }
       uint64_t next = (uint64_t)(target + 0.5);
       if (next > frame) {
         ok = render_until(ca, synth, next - frame, channels);
         frame = next;
       }
-      if (events[i].status & 0x80) // tempo and end-of-track only mark time
+      if (events[i].status & 0x80)  // tempo and end-of-track only mark time
         midi_synth_message(synth, events[i].status, events[i].value);
     }
     if (ok && !gotsig) {
@@ -118,14 +126,17 @@ static int play_midi(struct CosmoAudio *ca, const char *path, int rate, int chan
     midi_synth_destroy(synth);
   } else {
     if (rate < 8000 || rate > 384000)
-      fprintf(stderr, "%s: MIDI playback needs a sampling rate from 8000 to 384000\n", path);
+      fprintf(stderr,
+              "%s: MIDI playback needs a sampling rate from 8000 to 384000\n",
+              path);
     else
       fprintf(stderr, "%s: out of memory\n", path);
     free(events);
     return 0;
   }
   free(events);
-  if (!ok) fprintf(stderr, "%s: MIDI playback failed\n", path);
+  if (!ok)
+    fprintf(stderr, "%s: MIDI playback failed\n", path);
   return ok;
 }
 
@@ -169,7 +180,10 @@ int main(int argc, char *argv[]) {
   }
 
   // open speaker
-  if (optind == argc) { usage(stderr); return 1; }
+  if (optind == argc) {
+    usage(stderr);
+    return 1;
+  }
   int status;
   struct CosmoAudio *ca;
   struct CosmoAudioOpenOptions cao = {0};
@@ -196,7 +210,8 @@ int main(int argc, char *argv[]) {
       if (flag_verbose)
         fprintf(stderr, "playing %s\n", fname);
 
-      if (gotsig) goto exit;
+      if (gotsig)
+        goto exit;
       if (is_midi(fname)) {
         if (!play_midi(ca, fname, flag_samprate, flag_channels)) {
           exit_code = 1;
@@ -217,7 +232,7 @@ int main(int argc, char *argv[]) {
       if (rc != MA_SUCCESS) {
         fprintf(stderr,
                 "%s: failed to open audio file: %s (we support "
-                ".wav, .mp3, .flac, .ogg, and MIDI)\n",
+                "wav, mp3, flac, ogg, and midi)\n",
                 fname, ma_result_description(rc));
         exit_code = 1;
         goto exit;
@@ -240,7 +255,8 @@ int main(int argc, char *argv[]) {
 
       // cleanup
       ma_decoder_uninit(&decoder);
-      if (exit_code) goto exit;
+      if (exit_code)
+        goto exit;
     }
   } while (!gotsig && flag_repeat);
 

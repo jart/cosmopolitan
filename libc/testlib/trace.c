@@ -17,6 +17,7 @@
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "trace.h"
+#include <cosmotime.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -25,7 +26,7 @@
 #include <unistd.h>
 
 struct TraceEvent {
-  unsigned long long ts;
+  struct timespec stamp;
   int pid;
   int tid;
   const char* name;
@@ -39,20 +40,8 @@ static atomic_int g_count;
 static thread_local int g_id;
 static thread_local int g_ids;
 static thread_local int g_tid;
-static unsigned long g_start_rdtsc;
+static struct timespec g_start_stamp;
 static struct TraceEvent g_events[1000000];
-
-static unsigned long rdtsc(void) {
-#ifdef __x86_64__
-  unsigned ax, dx;
-  __asm__ volatile("rdtsc" : "=a"(ax), "=d"(dx));
-  return (unsigned long)dx << 32 | ax;
-#else
-  unsigned long c;
-  __asm__ volatile("mrs %0, cntvct_el0" : "=r"(c));
-  return c * 48;  // the fudge factor
-#endif
-}
 
 static int cosmo_trace_oom(void) {
   if (atomic_load_explicit(&g_oom, memory_order_relaxed))
@@ -75,7 +64,7 @@ static int cosmo_trace_reserve(int count) {
 
 static void cosmo_trace_event(int id, const char* name, const char* cat,
                               char ph) {
-  g_events[id].ts = rdtsc();
+  g_events[id].stamp = timespec_mono();
   g_events[id].pid = g_pid ? g_pid - 1 : getpid();
   g_events[id].tid = g_tid ? g_tid - 1 : gettid();
   g_events[id].name = name;
@@ -131,19 +120,20 @@ static void cosmo_trace_save(const char* filename) {
     } else {
       fputs(",\n", file);
     }
+    struct timespec elapsed = timespec_sub(g_events[i].stamp, g_start_stamp);
+    double micros = timespec_tonanos(elapsed) / 1000.;
     fprintf(file,
             "{\"name\": \"%s\", \"cat\": \"%s\", \"ph\": \"%c\", "
             "\"ts\": %.3f, \"pid\": %d, \"tid\": %d}",
-            g_events[i].name, g_events[i].cat, g_events[i].ph,
-            (g_events[i].ts - g_start_rdtsc) / 3000., g_events[i].pid,
-            g_events[i].tid);
+            g_events[i].name, g_events[i].cat, g_events[i].ph, micros,
+            g_events[i].pid, g_events[i].tid);
   }
   fprintf(file, "\n]\n");
   fclose(file);
 }
 
 __attribute__((__constructor__)) static void trace_startup(void) {
-  g_start_rdtsc = rdtsc();
+  g_start_stamp = timespec_mono();
 }
 
 __attribute__((__destructor__)) static void trace_shutdown(void) {

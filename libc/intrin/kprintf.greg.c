@@ -17,6 +17,7 @@
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/intrin/kprintf.h"
+#include "libc/calls/struct/timespec.h"
 #include "libc/cosmo.h"
 #include "libc/dce.h"
 #include "libc/errno.h"
@@ -50,6 +51,7 @@
 #include "libc/runtime/runtime.h"
 #include "libc/runtime/stack.h"
 #include "libc/runtime/symbols.internal.h"
+#include "libc/runtime/syslib.internal.h"
 #include "libc/serialize.h"
 #include "libc/stdckdint.h"
 #include "libc/stdio/sysparam.h"
@@ -550,7 +552,14 @@ ABI static size_t kformat(char *b, size_t n, const char *fmt, va_list va) {
           continue;
 
         case 'T':
-          x = (rdtsc() - kStartTsc) / 3 % 86400000000000;
+          if (IsXnuSilicon() && __syslib) {
+            struct timespec ts;
+            __syslib->__clock_gettime(0, &ts);
+            x = ts.tv_sec * 1000000000ull + ts.tv_nsec;
+            x -= kStartTsc;
+          } else {
+            x = (rdtsc() - kStartTsc) / 3 % 86400000000000;
+          }
           goto FormatUnsigned;
 
         case 'P':
