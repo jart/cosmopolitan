@@ -43,7 +43,7 @@ enum {
   TP_BINS = 64 /* circular phase bins per 16th-note period */
 };
 
-static const double TP_TAU = M_PI * M_PI;
+static const double TP_TAU = 2 * M_PI;
 
 static void tp_fft(double *re, double *im, int n, int inverse) {
   for (int i = 1, j = 0; i < n; ++i) {
