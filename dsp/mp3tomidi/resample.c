@@ -77,6 +77,71 @@ static int ensure_sinc_table(void) {
   return 1;
 }
 
+/* Precomputed filters for rational conversion, e.g. 44100 -> 16000 Hz is
+ * 441/160, so output samples only ever land on 160 fractional offsets. */
+struct polyphase {
+  int src;     /* reduced input rate */
+  int dst;     /* reduced output rate, i.e. number of phases */
+  int half;    /* taps on each side of output sample */
+  int taps;    /* 2 * half */
+  float *bank; /* [dst, taps] */
+};
+
+enum { POLYPHASE_MAX = 1 << 20 }; /* max coefficients in filter bank (4mb) */
+
+/* Returns 0 if conversion isn't a small integer ratio, or if building a
+ * filter bank would cost more than it saves. Needs ensure_sinc_table(). */
+static int polyphase_init(struct polyphase *p, double src_rate, double dst_rate,
+                          size_t n_out) {
+  if (!(src_rate >= 1.0 && src_rate <= 1e6 && src_rate == floor(src_rate) &&
+        dst_rate >= 1.0 && dst_rate <= 1e6 && dst_rate == floor(dst_rate)))
+    return 0;
+  int g = (int)src_rate;
+  for (int b = (int)dst_rate; b;) {
+    int r = g % b;
+    g = b;
+    b = r;
+  }
+  p->src = (int)src_rate / g;
+  p->dst = (int)dst_rate / g;
+  if ((size_t)p->dst >= n_out)
+    return 0;
+
+  double gain = ROLLOFF * (dst_rate < src_rate ? dst_rate / src_rate : 1.0);
+  double half = ceil((double)SINC_WINGS / gain) + 1.0;
+  if (2.0 * half * (double)p->dst > (double)POLYPHASE_MAX)
+    return 0;
+  p->half = (int)half;
+  p->taps = 2 * p->half;
+  p->bank = (float *)malloc((size_t)p->dst * (size_t)p->taps * sizeof(float));
+  if (!p->bank)
+    return 0;
+
+  const float *tbl = g_sinc_table;
+  for (int i = 0; i < p->dst; ++i) {
+    double t = (double)i / (double)p->dst;
+    float *h = p->bank + (size_t)i * (size_t)p->taps;
+    for (int k = 0; k < p->taps; ++k) {
+      double pos = fabs((double)(k - p->half + 1) - t) * gain * SINC_OVER;
+      int idx = (int)pos;
+      float w = 0.0f;
+      if (idx < SINC_WINGS * SINC_OVER)
+        w = tbl[idx] + (float)(pos - (double)idx) * (tbl[idx + 1] - tbl[idx]);
+      h[k] = (float)((double)w * gain);
+    }
+  }
+  return 1;
+}
+
+__target_clones("fma") static float dot_f32(const float *x, const float *y,
+                                            int n) {
+  float acc = 0.0f;
+#pragma omp simd reduction(+ : acc)
+  for (int i = 0; i < n; ++i)
+    acc += x[i] * y[i];
+  return acc;
+}
+
 /**
  * Resample `in` (in_len mono float32 samples at src_rate) to dst_rate.
  * Allocates `*out` (caller must free) and sets `*out_len`. Returns 1 on
@@ -129,6 +194,25 @@ int resample_mono(const float *in, size_t in_len, double src_rate,
   const int max_idx = SINC_WINGS * SINC_OVER;
   const long long in_n = (long long)in_len;
 
+  struct polyphase pp;
+  if (polyphase_init(&pp, src_rate, dst_rate, n_out)) {
+#pragma omp parallel for schedule(static)
+    for (size_t j = 0; j < n_out; ++j) {
+      unsigned long long n = (unsigned long long)j * (unsigned)pp.src;
+      long long k0 = (long long)(n / (unsigned)pp.dst) - pp.half + 1;
+      const float *h = pp.bank + (size_t)(n % (unsigned)pp.dst) * pp.taps;
+      long long a = k0 < 0 ? -k0 : 0;
+      long long b = k0 + pp.taps > in_n ? in_n - k0 : pp.taps;
+      dst[j] = a < b ? dot_f32(in + (k0 + a), h + a, (int)(b - a)) : 0.0f;
+    }
+    free(pp.bank);
+    *out = dst;
+    *out_len = n_out;
+    return 1;
+  }
+
+  /* arbitrary ratio: interpolate kernel table at every tap */
+#pragma omp parallel for schedule(static)
   for (size_t j = 0; j < n_out; ++j) {
     double t = (double)j * inv_ratio;
     long long k_min = (long long)ceil(t - half_in);

@@ -24,9 +24,9 @@ DSP_MP3TOMIDI_DIRECTDEPS =				\
 	LIBC_STDIO					\
 	LIBC_STR					\
 	LIBC_SYSV					\
-	LIBC_THREAD					\
 	LIBC_TINYMATH					\
 	THIRD_PARTY_MINIAUDIO				\
+	THIRD_PARTY_OPENMP				\
 
 DSP_MP3TOMIDI_DEPS :=					\
 	$(call uniq,$(foreach x,$(DSP_MP3TOMIDI_DIRECTDEPS),$($(x))))
@@ -44,7 +44,7 @@ o/$(MODE)/dsp/mp3tomidi/mp3tomidi.dbg:			\
 	@$(APELINK)
 
 $(DSP_MP3TOMIDI_OBJS): private				\
-	OVERRIDE_CFLAGS += -O3
+	OVERRIDE_CFLAGS += -O3 -fopenmp
 
 $(DSP_MP3TOMIDI_OBJS):					\
 		$(BUILD_FILES)				\

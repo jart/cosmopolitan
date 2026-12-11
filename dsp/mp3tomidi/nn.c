@@ -18,14 +18,13 @@
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "nn.h"
 #include <math.h>
-#include <pthread.h>
+#include <omp.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 /*
- * Cross-platform SIMD (AVX2+FMA / NEON / scalar) + pthread tensor math
+ * Cross-platform SIMD (AVX2+FMA / NEON / scalar) + OpenMP tensor math
  * engine.
  */
 
@@ -36,199 +35,20 @@
 #include <arm_neon.h>
 #endif
 
-/* =========================================================================
- * Persistent pthread worker pool
- * ========================================================================= */
-
-enum { NN_MAX_THREADS = 16 };
-
-struct nn_pool {
-  int initialized;
-  int sync_initialized;
-  int n_threads;
-  int shutdown;
-  pthread_t workers[NN_MAX_THREADS];
-  pthread_mutex_t mu;
-  pthread_cond_t work_cv;
-  pthread_cond_t done_cv;
-  uint64_t generation;
-  int pending;
-  /* Current task */
-  nn_work_fn fn;
-  void *ctx;
-  int n_items;
-  int n_chunks;
-};
-
-static struct nn_pool g_pool;
-static int g_has_avx2_fma = 0;
-
-struct worker_arg {
-  int id;
-};
-static struct worker_arg g_wargs[NN_MAX_THREADS];
-
-static void run_chunk(int tid) {
-  int n = g_pool.n_items;
-  int c = g_pool.n_chunks;
-  if (tid >= c)
-    return;
-  int start = (int)((int64_t)n * tid / c);
-  int end = (int)((int64_t)n * (tid + 1) / c);
-  if (start < end)
-    g_pool.fn(start, end, g_pool.ctx);
-}
-
-static void *worker_loop(void *arg) {
-  int tid = ((struct worker_arg *)arg)->id;
-  uint64_t last_gen = 0;
-  for (;;) {
-    pthread_mutex_lock(&g_pool.mu);
-    while (!g_pool.shutdown && g_pool.generation == last_gen)
-      pthread_cond_wait(&g_pool.work_cv, &g_pool.mu);
-    if (g_pool.shutdown) {
-      pthread_mutex_unlock(&g_pool.mu);
-      break;
-    }
-    last_gen = g_pool.generation;
-    pthread_mutex_unlock(&g_pool.mu);
-
-    run_chunk(tid);
-
-    pthread_mutex_lock(&g_pool.mu);
-    if (--g_pool.pending == 0)
-      pthread_cond_signal(&g_pool.done_cv);
-    pthread_mutex_unlock(&g_pool.mu);
-  }
-  return NULL;
-}
-
-/**
- * Initialize thread pool (num_threads <= 0 auto-detects physical core
- * count).
- */
-void nn_init(int num_threads) {
-  if (g_pool.initialized)
-    return;
-#ifdef __x86_64__
-  g_has_avx2_fma =
-      (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) ? 1 : 0;
-#else
-  g_has_avx2_fma = 0;
-#endif
-  if (num_threads <= 0) {
-    const char *env = getenv("MP3TOMIDI_THREADS");
-    if (env && atoi(env) > 0) {
-      num_threads = atoi(env);
-    } else {
-      long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-      if (ncpu < 1)
-        ncpu = 1;
-      num_threads = (int)ncpu;
-      if (num_threads > NN_MAX_THREADS)
-        num_threads = NN_MAX_THREADS;
-    }
-  }
-  if (num_threads < 1)
-    num_threads = 1;
-  if (num_threads > NN_MAX_THREADS)
-    num_threads = NN_MAX_THREADS;
-
-  memset(&g_pool, 0, sizeof(g_pool));
-  g_pool.n_threads = num_threads;
-  g_pool.initialized = 1;
-  if (num_threads > 1) {
-    int have_mu = (pthread_mutex_init(&g_pool.mu, NULL) == 0);
-    int have_wcv = have_mu && (pthread_cond_init(&g_pool.work_cv, NULL) == 0);
-    int have_dcv = have_wcv && (pthread_cond_init(&g_pool.done_cv, NULL) == 0);
-    if (!have_dcv) {
-      if (have_wcv)
-        pthread_cond_destroy(&g_pool.work_cv);
-      if (have_mu)
-        pthread_mutex_destroy(&g_pool.mu);
-      g_pool.n_threads = 1;
-    } else {
-      g_pool.sync_initialized = 1;
-      for (int i = 1; i < num_threads; ++i) {
-        g_wargs[i].id = i;
-        if (pthread_create(&g_pool.workers[i], NULL, worker_loop,
-                           &g_wargs[i]) != 0) {
-          g_pool.n_threads = i;
-          break;
-        }
-      }
-    }
-  }
-}
-
-void nn_shutdown(void) {
-  if (!g_pool.initialized)
-    return;
-  if (g_pool.sync_initialized) {
-    if (g_pool.n_threads > 1) {
-      pthread_mutex_lock(&g_pool.mu);
-      g_pool.shutdown = 1;
-      pthread_cond_broadcast(&g_pool.work_cv);
-      pthread_mutex_unlock(&g_pool.mu);
-      for (int i = 1; i < g_pool.n_threads; ++i)
-        pthread_join(g_pool.workers[i], NULL);
-    }
-    pthread_mutex_destroy(&g_pool.mu);
-    pthread_cond_destroy(&g_pool.work_cv);
-    pthread_cond_destroy(&g_pool.done_cv);
-    g_pool.sync_initialized = 0;
-  }
-  g_pool.initialized = 0;
-  g_pool.n_threads = 0;
-}
-
-int nn_num_threads(void) {
-  if (!g_pool.initialized)
-    nn_init(0);
-  return g_pool.n_threads;
-}
-
 int nn_has_avx2_fma(void) {
-  if (!g_pool.initialized)
-    nn_init(0);
-  return g_has_avx2_fma;
+#ifdef __x86_64__
+  return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+#else
+  return 0;
+#endif
 }
 
-/**
- * Run fn(start, end, ctx) partitioned across [0, n_items) on the thread
- * pool.
- */
-void nn_parallel_for(int n_items, int grain, nn_work_fn fn, void *ctx) {
-  if (n_items <= 0)
-    return;
-  if (!g_pool.initialized)
-    nn_init(0);
-  if (grain < 1)
-    grain = 1;
-  int max_chunks = (n_items + grain - 1) / grain;
-  int chunks = g_pool.n_threads < max_chunks ? g_pool.n_threads : max_chunks;
-  if (chunks <= 1) {
-    fn(0, n_items, ctx);
-    return;
-  }
-  pthread_mutex_lock(&g_pool.mu);
-  g_pool.fn = fn;
-  g_pool.ctx = ctx;
-  g_pool.n_items = n_items;
-  g_pool.n_chunks = chunks;
-  g_pool.pending = g_pool.n_threads - 1;
-  g_pool.generation++;
-  pthread_cond_broadcast(&g_pool.work_cv);
-  pthread_mutex_unlock(&g_pool.mu);
-
-  run_chunk(0);
-
-  pthread_mutex_lock(&g_pool.mu);
-  while (g_pool.pending > 0)
-    pthread_cond_wait(&g_pool.done_cv, &g_pool.mu);
-  pthread_mutex_unlock(&g_pool.mu);
+/* Runs fn(start, end, ctx) over [0, n_items) in chunks of grain items. */
+static void nn_parallel_for(int n_items, int grain, nn_work_fn fn, void *ctx) {
+#pragma omp parallel for schedule(static)
+  for (int i = 0; i < n_items; i += grain)
+    fn(i, n_items - i < grain ? n_items : i + grain, ctx);
 }
-
 /* =========================================================================
  * Tiled SGEMM: C[M, N] = A[M, K] @ B[N, K]^T (+ optional bias / accumulate)
  * ========================================================================= */
@@ -409,7 +229,7 @@ static void sgemm_block(int m_start, int m_end, int n_start, int n_end, int K,
   }
 
   float Bp[GEMM_KC * 16] __attribute__((aligned(32)));
-  int use_avx2 = g_has_avx2_fma;
+  int use_avx2 = nn_has_avx2_fma();
 #ifdef __x86_64__
   int mr_step = use_avx2 ? 6 : 4;
 #else
@@ -491,17 +311,15 @@ void nn_sgemm_nt(int M, int N, int K, const float *A, int lda, const float *B,
                  int ldb, float *C, int ldc, const float *bias, int add_to_c) {
   if (M <= 0 || N <= 0)
     return;
-  if (!g_pool.initialized)
-    nn_init(0);
   struct sgemm_ctx ctx = {M, N, K, A, lda, B, ldb, C, ldc, bias, add_to_c, 0};
   int64_t flops = (int64_t)M * (int64_t)N * (int64_t)K;
-  if (flops < 262144 || g_pool.n_threads <= 1) {
+  if (flops < 262144 || omp_get_max_threads() <= 1) {
     sgemm_block(0, M, 0, N, K, A, lda, B, ldb, C, ldc, bias, add_to_c);
     return;
   }
   int m_tiles = (M + 5) / 6;
   int n_tiles = (N + 15) / 16;
-  if (m_tiles >= g_pool.n_threads * 2 || m_tiles >= n_tiles) {
+  if (m_tiles >= omp_get_max_threads() * 2 || m_tiles >= n_tiles) {
     ctx.split_n = 0;
     nn_parallel_for(m_tiles, 1, sgemm_worker, &ctx);
   } else {

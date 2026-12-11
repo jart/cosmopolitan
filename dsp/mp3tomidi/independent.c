@@ -22,7 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "nn.h"
+#include "fft.h"
 
 /**
  * @fileoverview Independent zero-weight pure-DSP audio-to-MIDI
@@ -137,6 +137,95 @@ static float median_small_f(float *buf, int n) {
   return buf[n / 2];
 }
 
+enum {
+  MED_MAX = 31,   /* largest supported median window */
+  MED_LANES = 64, /* medians computed at once */
+};
+
+/* Selection network computing sorted element n/2 of n inputs. */
+struct med_net {
+  int n;
+  int ops;
+  unsigned char a[256];
+  unsigned char b[256];
+};
+
+/* Builds Batcher odd-even mergesort network for n <= MED_MAX inputs,
+ * then prunes the comparators which can't influence the median
+ * output. */
+static void med_net_init(struct med_net *m, int n) {
+  unsigned char a[256], b[256], keep[256];
+  int c = 0;
+  for (int p = 1; p < n; p += p)
+    for (int k = p; k >= 1; k /= 2)
+      for (int j = k % p; j + k < n; j += 2 * k)
+        for (int i = 0; i < k && i + j + k < n; ++i)
+          if ((i + j) / (2 * p) == (i + j + k) / (2 * p)) {
+            a[c] = i + j;
+            b[c] = i + j + k;
+            ++c;
+          }
+  unsigned need = 1u << (n / 2);
+  for (int i = c; i--;) {
+    unsigned pair = 1u << a[i] | 1u << b[i];
+    keep[i] = !!(need & pair);
+    if (keep[i])
+      need |= pair;
+  }
+  m->n = n;
+  m->ops = 0;
+  for (int i = 0; i < c; ++i)
+    if (keep[i]) {
+      m->a[m->ops] = a[i];
+      m->b[m->ops] = b[i];
+      ++m->ops;
+    }
+}
+
+static inline void med_minmax(float *restrict x, float *restrict y) {
+  for (int i = 0; i < MED_LANES; ++i) {
+    float a = x[i], b = y[i];
+    x[i] = a < b ? a : b;
+    y[i] = a > b ? a : b;
+  }
+}
+
+/* Sets out[i] to median of src[j * stride + i] over 0 <= j < m->n. This is
+ * branchless and vectorizes across i, unlike median_small_f(). */
+static void median_rows_f(const struct med_net *m, const float *src,
+                          size_t stride, float *out, int len) {
+  _Alignas(64) float v[MED_MAX][MED_LANES];
+  for (int i = 0; i < len; i += MED_LANES) {
+    int w = len - i < MED_LANES ? len - i : MED_LANES;
+    if (w < MED_LANES)
+      memset(v, 0, sizeof(v));
+    for (int j = 0; j < m->n; ++j)
+      memcpy(v[j], src + (size_t)j * stride + i, (size_t)w * sizeof(float));
+    for (int o = 0; o < m->ops; ++o)
+      med_minmax(v[m->a[o]], v[m->b[o]]);
+    memcpy(out + i, v[m->n / 2], (size_t)w * sizeof(float));
+  }
+}
+
+/* Centered median filter of radius r, where m->n == 2 * r + 1. The window is
+ * truncated at both ends of x, which must not overlap out. */
+static void median_filter_f(const struct med_net *m, const float *x, int n,
+                            int r, float *out) {
+  float buf[MED_MAX];
+  int k = 0;
+  while (k < n) {
+    if (k == r && n > 2 * r) {
+      median_rows_f(m, x, 1, out + r, n - 2 * r);
+      k = n - r;
+      continue;
+    }
+    int ka = k - r > 0 ? k - r : 0;
+    int kb = k + r < n ? k + r : n - 1;
+    memcpy(buf, x + ka, (size_t)(kb - ka + 1) * sizeof(float));
+    out[k++] = median_small_f(buf, kb - ka + 1);
+  }
+}
+
 static double median_small_d(double *buf, int n) {
   for (int i = 1; i < n; ++i) {
     double key = buf[i];
@@ -164,45 +253,6 @@ static double ind_a_weight_db(double f) {
   return 20.0 * log10(ra > 1e-12 ? ra : 1e-12) + 2.0;
 }
 
-static void ind_fft_f64(double *re, double *im, int n) {
-  for (int i = 1, j = 0; i < n; ++i) {
-    int bit = n >> 1;
-    while (j & bit) {
-      j ^= bit;
-      bit >>= 1;
-    }
-    j ^= bit;
-    if (i < j) {
-      double tr = re[i];
-      re[i] = re[j];
-      re[j] = tr;
-      double ti = im[i];
-      im[i] = im[j];
-      im[j] = ti;
-    }
-  }
-  for (int span = 2; span <= n; span <<= 1) {
-    double ang = -IND_TAU / (double)span;
-    double sr = cos(ang), si = sin(ang);
-    int half = span >> 1;
-    for (int start = 0; start < n; start += span) {
-      double wr = 1.0, wi = 0.0;
-      for (int j = start; j < start + half; ++j) {
-        int k = j + half;
-        double r = wr * re[k] - wi * im[k];
-        double ii = wi * re[k] + wr * im[k];
-        re[k] = re[j] - r;
-        im[k] = im[j] - ii;
-        re[j] += r;
-        im[j] += ii;
-        double nr = wr * sr - wi * si;
-        wi = wi * sr + wr * si;
-        wr = nr;
-      }
-    }
-  }
-}
-
 void independent_tracks_free(struct independent_track *tracks,
                              size_t n_tracks) {
   if (!tracks)
@@ -218,75 +268,40 @@ void independent_tracks_free(struct independent_track *tracks,
  * Stage 1: Tri-Resolution STFT & 2D Median HPSS (16 kHz, 20 ms hop)
  * ========================================================================= */
 
-struct stft_ctx {
-  const float *x;
-  size_t n_x;
-  int T;
-  int hop;
-  int nfft;
-  int nb;
-  const double *win;
-  double norm;
-  float *mag; /* [T, nb] */
-  int oom;
-};
-
-static void stft_worker(int start, int end, void *arg) {
-  struct stft_ctx *c = (struct stft_ctx *)arg;
-  double *re = (double *)malloc((size_t)c->nfft * sizeof(double));
-  double *im = (double *)malloc((size_t)c->nfft * sizeof(double));
-  if (!re || !im) {
-    __atomic_store_n(&c->oom, 1, __ATOMIC_RELAXED);
-    free(re);
-    free(im);
-    return;
-  }
-
-  int half = c->nfft / 2;
-  for (int t = start; t < end; ++t) {
-    int center = t * c->hop;
-    for (int i = 0; i < c->nfft; ++i) {
-      int idx = center + i - half;
-      re[i] = (idx >= 0 && (size_t)idx < c->n_x) ? (double)c->x[idx] * c->win[i]
-                                                 : 0.0;
-      im[i] = 0.0;
-    }
-    ind_fft_f64(re, im, c->nfft);
-    float *row = c->mag + (size_t)t * (size_t)c->nb;
-    for (int k = 0; k < c->nb; ++k) {
-      row[k] = (float)(hypot(re[k], im[k]) * c->norm);
-    }
-  }
-  free(re);
-  free(im);
-}
-
 static int compute_mag_stft(const float *x, size_t n_x, int T, int hop,
                             int nfft, int nb, float **mag_out) {
-  *mag_out = (float *)malloc((size_t)T * (size_t)nb * sizeof(float));
-  double *win = (double *)malloc((size_t)nfft * sizeof(double));
-  if (!*mag_out || !win) {
-    free(*mag_out);
-    *mag_out = NULL;
+  float *mag = (float *)malloc((size_t)T * (size_t)nb * sizeof(float));
+  float *win = (float *)malloc((size_t)nfft * sizeof(float));
+  struct rfft *fft = rfft_create(nfft);
+  *mag_out = NULL;
+  if (!mag || !win || !fft) {
+    free(mag);
     free(win);
+    rfft_destroy(fft);
     return 0;
   }
 
   double wsum = 0.0;
   for (int i = 0; i < nfft; ++i) {
-    win[i] = 0.5 - 0.5 * cos(IND_TAU * (double)i / (double)(nfft - 1));
-    wsum += win[i];
+    double w = 0.5 - 0.5 * cos(IND_TAU * (double)i / (double)(nfft - 1));
+    win[i] = (float)w;
+    wsum += w;
   }
-  struct stft_ctx ctx = {x,  n_x, T,          hop,      nfft,
-                         nb, win, 2.0 / wsum, *mag_out, 0};
-  int grain = (nfft >= 4096) ? 16 : 64;
-  nn_parallel_for(T, grain, stft_worker, &ctx);
+  float norm = (float)(2.0 / wsum);
+
+#pragma omp parallel for schedule(static)
+  for (int t = 0; t < T; ++t) {
+    float buf[nfft], work[nfft * 2];
+    float *row = mag + (size_t)t * (size_t)nb;
+    fft_window(x, n_x, (long)t * hop - nfft / 2, win, nfft, buf);
+    rfft_power(fft, buf, work, row, nb);
+    for (int k = 0; k < nb; ++k)
+      row[k] = sqrtf(row[k]) * norm;
+  }
+
   free(win);
-  if (ctx.oom) {
-    free(*mag_out);
-    *mag_out = NULL;
-    return 0;
-  }
+  rfft_destroy(fft);
+  *mag_out = mag;
   return 1;
 }
 
@@ -306,13 +321,16 @@ struct hpss_ctx {
   float floor_sub; /* fraction of p_med subtracted for tonal-peak enhancement */
 };
 
-static void hpss_worker(int start, int end, void *arg) {
-  const struct hpss_ctx *c = (const struct hpss_ctx *)arg;
-  float tbuf[31], fbuf[31];
+static void hpss(const struct hpss_ctx *c) {
   int lt = c->lt > 15 ? 15 : c->lt;
   int lf = c->lf > 15 ? 15 : c->lf;
+  float hmed[c->nb], pmed[c->nb];
+  struct med_net tnet, fnet;
+  tnet.n = 0;
+  med_net_init(&fnet, 2 * lf + 1);
 
-  for (int t = start; t < end; ++t) {
+#pragma omp parallel for schedule(static) private(hmed, pmed) firstprivate(tnet)
+  for (int t = 0; t < c->T; ++t) {
     const float *row = c->mag + (size_t)t * (size_t)c->nb;
     float *hrow = c->harm ? (c->harm + (size_t)t * (size_t)c->nb) : NULL;
     float *prow = c->perc ? (c->perc + (size_t)t * (size_t)c->nb) : NULL;
@@ -322,21 +340,18 @@ static void hpss_worker(int start, int end, void *arg) {
     int ta = t - lt > 0 ? t - lt : 0;
     int tb = t + lt < c->T ? t + lt : c->T - 1;
 
+    /* Temporal median (harmonic structure) */
+    if (tnet.n != tb - ta + 1)
+      med_net_init(&tnet, tb - ta + 1);
+    median_rows_f(&tnet, c->mag + (size_t)ta * (size_t)c->nb, (size_t)c->nb,
+                  hmed, c->nb);
+
+    /* Frequency median (percussive / broadband structure) */
+    median_filter_f(&fnet, row, c->nb, lf, pmed);
+
     for (int k = 0; k < c->nb; ++k) {
-      /* Temporal median (harmonic structure) */
-      int nt = 0;
-      for (int tt = ta; tt <= tb; ++tt)
-        tbuf[nt++] = c->mag[(size_t)tt * (size_t)c->nb + (size_t)k];
-      float hm = median_small_f(tbuf, nt);
-
-      /* Frequency median (percussive / broadband structure) */
-      int ka = k - lf > 0 ? k - lf : 0;
-      int kb = k + lf < c->nb ? k + lf : c->nb - 1;
-      int nf = 0;
-      for (int kk = ka; kk <= kb; ++kk)
-        fbuf[nf++] = row[kk];
-      float pm = median_small_f(fbuf, nf);
-
+      float hm = hmed[k];
+      float pm = pmed[k];
       float hp = hm * hm;
       float pp = (c->beta * pm) * (c->beta * pm);
       float wh = hp / (hp + pp + 1e-18f);
@@ -359,14 +374,9 @@ static void hpss_worker(int start, int end, void *arg) {
        * drum hits (kicks/snares/hats) never punch holes into sustained
        * mid-register chord tones. */
       const float *src = hrow ? hrow : row;
+      median_filter_f(&fnet, src, c->nb, lf, pmed);
       for (int k = 0; k < c->nb; ++k) {
-        int ka = k - lf > 0 ? k - lf : 0;
-        int kb = k + lf < c->nb ? k + lf : c->nb - 1;
-        int nf = 0;
-        for (int kk = ka; kk <= kb; ++kk)
-          fbuf[nf++] = src[kk];
-        float hpm = median_small_f(fbuf, nf);
-        float tv = src[k] - c->floor_sub * hpm;
+        float tv = src[k] - c->floor_sub * pmed[k];
         trow[k] = tv > 0.0f ? tv : 0.0f;
       }
     }
@@ -612,8 +622,7 @@ struct pitch_ctx {
   float *p_h4;     /* [T, IND_NP] raw 4th harmonic amp */
 };
 
-static void pitch_frame_worker(int start, int end, void *arg) {
-  const struct pitch_ctx *c = (const struct pitch_ctx *)arg;
+static void analyze_pitch_frames(const struct pitch_ctx *c) {
   float r_lo[IND_NB_LO], r_md[IND_NB_MD], r_hi[IND_NB_HI];
   static const double harm_w[IND_MAX_HARM] = {1.00, 0.45, 0.28, 0.19,
                                               0.14, 0.10, 0.08, 0.06};
@@ -625,7 +634,8 @@ static void pitch_frame_worker(int start, int end, void *arg) {
   if (floor_amp < 1e-5)
     floor_amp = 1e-5;
 
-  for (int t = start; t < end; ++t) {
+#pragma omp parallel for schedule(dynamic, 16) private(r_lo, r_md, r_hi)
+  for (int t = 0; t < c->T; ++t) {
     const float *tlo = c->t_lo + (size_t)t * IND_NB_LO;
     const float *tmd = c->t_md + (size_t)t * IND_NB_MD;
     const float *thi = c->t_hi + (size_t)t * IND_NB_HI;
@@ -2106,7 +2116,7 @@ static int transcribe_drums_dsp(const float *audio, size_t n_frames,
      */
     struct hpss_ctx hctx = {mag, NULL, perc, NULL, NULL,  NULL,
                             T,   nb,   6,    8,    1.15f, 0.0f};
-    nn_parallel_for(T, 64, hpss_worker, &hctx);
+    hpss(&hctx);
   }
 
   if (!compute_mag_stft(audio, n_frames, T, hop, nfft_lo, nb_lo, &mag_lo)) {
@@ -2124,7 +2134,7 @@ static int transcribe_drums_dsp(const float *audio, size_t n_frames,
   {
     struct hpss_ctx hctx_lo = {mag_lo, NULL,  perc_lo, NULL, NULL,  NULL,
                                T,      nb_lo, 6,       5,    1.12f, 0.0f};
-    nn_parallel_for(T, 64, hpss_worker, &hctx_lo);
+    hpss(&hctx_lo);
   }
 
   double *e_kick = (double *)calloc((size_t)T, sizeof(double));
@@ -3358,7 +3368,7 @@ static int extract_pitched_internal(
   float *p_h1 = NULL, *p_h2 = NULL, *p_h3 = NULL, *p_h4 = NULL;
 
   /* 1. Tri-resolution STFT + 2D Median HPSS (keep raw m_md & m_hi until after
-   * pitch_frame_worker) */
+   * analyze_pitch_frames) */
   h_e = (double *)calloc((size_t)T, sizeof(double));
   p_e = (double *)calloc((size_t)T, sizeof(double));
   if (!h_e || !p_e)
@@ -3396,7 +3406,7 @@ static int extract_pitched_internal(
   {
     struct hpss_ctx hc = {m_lo, h_lo,      NULL, t_lo, NULL,  NULL,
                           T,    IND_NB_LO, 5,    12,   1.08f, 0.55f};
-    nn_parallel_for(T, 32, hpss_worker, &hc);
+    hpss(&hc);
   }
   free(m_lo);
   m_lo = NULL;
@@ -3421,7 +3431,7 @@ static int extract_pitched_internal(
   {
     struct hpss_ctx hc = {m_md, h_md,      NULL, t_md, h_e,   p_e,
                           T,    IND_NB_MD, 4,    10,   1.12f, 0.58f};
-    nn_parallel_for(T, 32, hpss_worker, &hc);
+    hpss(&hc);
   }
 
   /* High resolution (1024) */
@@ -3435,7 +3445,7 @@ static int extract_pitched_internal(
   {
     struct hpss_ctx hc = {m_hi, h_hi,      NULL, t_hi, NULL,  NULL,
                           T,    IND_NB_HI, 3,    8,    1.15f, 0.85f};
-    nn_parallel_for(T, 32, hpss_worker, &hc);
+    hpss(&hc);
   }
 
   /* Global harmonicity & 95th percentile harmonic amplitude scale */
@@ -3507,7 +3517,7 @@ static int extract_pitched_internal(
       hi_taper = 0.60;
     pctx.p_perc_wt[pi] = pow(10.0, (0.28 * aw) / 20.0) * hi_taper;
   }
-  nn_parallel_for(T, 32, pitch_frame_worker, &pctx);
+  analyze_pitch_frames(&pctx);
 
   free(m_md);
   m_md = NULL;
@@ -3601,7 +3611,9 @@ cleanup:
  *
  * - retune_ratio: time scaling ratio returned by retune_estimate (1.0
  *   if unshifted). Allocates *tracks_out (free with
- *   independent_tracks_free). Returns 1 on success, 0 on OOM.
+ *   independent_tracks_free).
+ *
+ * @returns 1 on success, or 0 on OOM
  */
 int independent_transcribe(const float *audio_native, size_t n_native,
                            unsigned native_rate, const float *audio_retuned_16k,

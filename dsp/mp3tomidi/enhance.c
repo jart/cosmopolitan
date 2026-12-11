@@ -22,7 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "features.h"
-#include "nn.h"
+#include "fft.h"
 
 /**
  * Acoustic verification, ghost/bleed pruning, smart GM program
@@ -124,45 +124,6 @@ static int db_to_cc(double delta_db, int base_cc, int lo, int hi) {
   return clamp_i((int)floor(v + 0.5), lo, hi);
 }
 
-static void en_fft_f64(double *re, double *im, int n) {
-  for (int i = 1, j = 0; i < n; ++i) {
-    int bit = n >> 1;
-    while (j & bit) {
-      j ^= bit;
-      bit >>= 1;
-    }
-    j ^= bit;
-    if (i < j) {
-      double tr = re[i];
-      re[i] = re[j];
-      re[j] = tr;
-      double ti = im[i];
-      im[i] = im[j];
-      im[j] = ti;
-    }
-  }
-  for (int span = 2; span <= n; span <<= 1) {
-    double ang = -EN_TAU / (double)span;
-    double sr = cos(ang), si = sin(ang);
-    int half = span >> 1;
-    for (int start = 0; start < n; start += span) {
-      double wr = 1.0, wi = 0.0;
-      for (int j = start; j < start + half; ++j) {
-        int k = j + half;
-        double r = wr * re[k] - wi * im[k];
-        double ii = wi * re[k] + wr * im[k];
-        re[k] = re[j] - r;
-        im[k] = im[j] - ii;
-        re[j] += r;
-        im[j] += ii;
-        double nr = wr * sr - wi * si;
-        wi = wi * sr + wr * si;
-        wr = nr;
-      }
-    }
-  }
-}
-
 /* =========================================================================
  * Parallel acoustic analysis grid (50 Hz = 20 ms hop)
  * ========================================================================= */
@@ -215,80 +176,60 @@ struct p16_ctx {
   const float *a16;
   size_t n16;
   int T;
-  const double *win_lo, *win_hi;
+  const float *win_lo, *win_hi;
+  const struct rfft *fft_lo, *fft_hi;
   const struct pitch_bin_spec *bins;
   float *e_raw_db, *e_dba;
   double *rms_db;
-  int oom;
 };
 
-static void p16_worker(int start, int end, void *arg) {
-  struct p16_ctx *c = (struct p16_ctx *)arg;
-  double *re_lo = (double *)malloc(EN_NFFT_LO * sizeof(double));
-  double *im_lo = (double *)malloc(EN_NFFT_LO * sizeof(double));
-  double *pw_lo = (double *)malloc((EN_NFFT_LO / 2 + 1) * sizeof(double));
-  double re_hi[EN_NFFT_HI], im_hi[EN_NFFT_HI], pw_hi[EN_NFFT_HI / 2 + 1];
-  if (!re_lo || !im_lo || !pw_lo) {
-    __atomic_store_n(&c->oom, 1, __ATOMIC_RELAXED);
-    free(re_lo);
-    free(im_lo);
-    free(pw_lo);
-    return;
-  }
-
+static void analyze_16k(const struct p16_ctx *c) {
   const double norm_lo = 4.0 / ((double)EN_NFFT_LO * (double)EN_NFFT_LO * 0.25);
   const double norm_hi = 4.0 / ((double)EN_NFFT_HI * (double)EN_NFFT_HI * 0.25);
 
-  for (int t = start; t < end; ++t) {
-    int center = t * EN_HOP_16K;
+#pragma omp parallel for schedule(static)
+  for (int t = 0; t < c->T; ++t) {
+    float buf[EN_NFFT_LO], work[EN_NFFT_LO * 2];
+    float pw_lo[EN_NFFT_LO / 2 + 1], pw_hi[EN_NFFT_HI / 2 + 1];
+    long center = (long)t * EN_HOP_16K;
+
     /* Long FFT for low pitches */
-    for (int i = 0; i < EN_NFFT_LO; ++i) {
-      int idx = center + i - EN_NFFT_LO / 2;
-      re_lo[i] = (idx >= 0 && (size_t)idx < c->n16)
-                     ? (double)c->a16[idx] * c->win_lo[i]
-                     : 0.0;
-      im_lo[i] = 0.0;
-    }
-    en_fft_f64(re_lo, im_lo, EN_NFFT_LO);
-    for (int k = 0; k <= EN_NFFT_LO / 2; ++k)
-      pw_lo[k] = (re_lo[k] * re_lo[k] + im_lo[k] * im_lo[k]) * norm_lo;
+    fft_window(c->a16, c->n16, center - EN_NFFT_LO / 2, c->win_lo, EN_NFFT_LO,
+               buf);
+    rfft_power(c->fft_lo, buf, work, pw_lo, EN_NFFT_LO / 2 + 1);
 
     /* Short FFT for mid/high pitches + RMS */
     double s2 = 0.0;
     for (int i = 0; i < EN_NFFT_HI; ++i) {
-      int idx = center + i - EN_NFFT_HI / 2;
+      long idx = center + i - EN_NFFT_HI / 2;
       double s = (idx >= 0 && (size_t)idx < c->n16) ? (double)c->a16[idx] : 0.0;
       s2 += s * s;
-      re_hi[i] = s * c->win_hi[i];
-      im_hi[i] = 0.0;
     }
     c->rms_db[t] = 10.0 * log10(s2 / (double)EN_NFFT_HI + 1e-12);
-    en_fft_f64(re_hi, im_hi, EN_NFFT_HI);
-    for (int k = 0; k <= EN_NFFT_HI / 2; ++k)
-      pw_hi[k] = (re_hi[k] * re_hi[k] + im_hi[k] * im_hi[k]) * norm_hi;
+    fft_window(c->a16, c->n16, center - EN_NFFT_HI / 2, c->win_hi, EN_NFFT_HI,
+               buf);
+    rfft_power(c->fft_hi, buf, work, pw_hi, EN_NFFT_HI / 2 + 1);
 
     float *row_raw = c->e_raw_db + (size_t)t * EN_N_PITCH;
     float *row_dba = c->e_dba + (size_t)t * EN_N_PITCH;
     for (int p = 0; p < EN_N_PITCH; ++p) {
       const struct pitch_bin_spec *b = &c->bins[p];
-      const double *pw = b->use_lo ? pw_lo : pw_hi;
+      const float *pw = b->use_lo ? pw_lo : pw_hi;
+      double norm = b->use_lo ? norm_lo : norm_hi;
       double num = 0.0, den = 0.0;
       for (int k = b->k0; k <= b->k1; ++k) {
         double w = 1.0 - fabs((double)k - b->center) / b->radius;
         if (w > 0.0) {
-          num += w * pw[k];
+          num += w * (double)pw[k];
           den += w;
         }
       }
-      double val = (den > 0.0) ? (num / den) : 0.0;
+      double val = (den > 0.0) ? (num * norm / den) : 0.0;
       double db = 10.0 * log10(val + 1e-12);
       row_raw[p] = (float)db;
       row_dba[p] = (float)(db + b->a_db);
     }
   }
-  free(re_lo);
-  free(im_lo);
-  free(pw_lo);
 }
 
 struct pnat_ctx {
@@ -296,35 +237,31 @@ struct pnat_ctx {
   size_t n_nat;
   unsigned sr;
   int T;
-  const double *win;
+  const float *win;
+  const struct rfft *fft;
   const double *a_lin;
   const double *freqs;
   double *dba_raw, *band_lo, *band_md, *band_hi, *cent_raw;
   double *kick_db, *snare_db, *hat_db, *hat_lp;
 };
 
-static void pnat_worker(int start, int end, void *arg) {
-  const struct pnat_ctx *c = (const struct pnat_ctx *)arg;
-  double re[EN_NFFT_NAT], im[EN_NFFT_NAT];
+static void analyze_native(const struct pnat_ctx *c) {
   double hop_nat = 0.02 * (double)c->sr;
   double norm = 4.0 / ((double)EN_NFFT_NAT * (double)EN_NFFT_NAT * 0.25);
 
-  for (int t = start; t < end; ++t) {
-    int center = (int)floor((double)t * hop_nat + 0.5);
-    for (int i = 0; i < EN_NFFT_NAT; ++i) {
-      int idx = center + i - EN_NFFT_NAT / 2;
-      re[i] = (idx >= 0 && (size_t)idx < c->n_nat)
-                  ? (double)c->anat[idx] * c->win[i]
-                  : 0.0;
-      im[i] = 0.0;
-    }
-    en_fft_f64(re, im, EN_NFFT_NAT);
+#pragma omp parallel for schedule(static)
+  for (int t = 0; t < c->T; ++t) {
+    float buf[EN_NFFT_NAT], work[EN_NFFT_NAT * 2], pwr[EN_NFFT_NAT / 2 + 1];
+    long center = (long)floor((double)t * hop_nat + 0.5);
+    fft_window(c->anat, c->n_nat, center - EN_NFFT_NAT / 2, c->win, EN_NFFT_NAT,
+               buf);
+    rfft_power(c->fft, buf, work, pwr, EN_NFFT_NAT / 2 + 1);
     double p_dba = 0.0, p_lo = 0.0, p_md = 0.0, p_hi = 0.0;
     double p_kick = 0.0, p_snare = 0.0, p_hat = 0.0;
     double c_num = 0.0, c_den = 0.0;
     for (int k = 1; k <= EN_NFFT_NAT / 2; ++k) {
       double f = c->freqs[k];
-      double pw = (re[k] * re[k] + im[k] * im[k]) * norm;
+      double pw = (double)pwr[k] * norm;
       double pa = pw * c->a_lin[k];
       if (f >= 20.0 && f <= 14000.0)
         p_dba += pa;
@@ -414,14 +351,16 @@ static int build_acoustic_grid(const float *audio_native, size_t n_native,
     return 0;
   }
 
-  double win_lo[EN_NFFT_LO], win_hi[EN_NFFT_HI], win_nat[EN_NFFT_NAT];
+  float win_lo[EN_NFFT_LO], win_hi[EN_NFFT_HI], win_nat[EN_NFFT_NAT];
   for (int i = 0; i < EN_NFFT_LO; ++i)
-    win_lo[i] = 0.5 - 0.5 * cos(EN_TAU * (double)i / (double)(EN_NFFT_LO - 1));
+    win_lo[i] =
+        (float)(0.5 - 0.5 * cos(EN_TAU * (double)i / (double)(EN_NFFT_LO - 1)));
   for (int i = 0; i < EN_NFFT_HI; ++i)
-    win_hi[i] = 0.5 - 0.5 * cos(EN_TAU * (double)i / (double)(EN_NFFT_HI - 1));
+    win_hi[i] =
+        (float)(0.5 - 0.5 * cos(EN_TAU * (double)i / (double)(EN_NFFT_HI - 1)));
   for (int i = 0; i < EN_NFFT_NAT; ++i)
-    win_nat[i] =
-        0.5 - 0.5 * cos(EN_TAU * (double)i / (double)(EN_NFFT_NAT - 1));
+    win_nat[i] = (float)(0.5 - 0.5 * cos(EN_TAU * (double)i /
+                                         (double)(EN_NFFT_NAT - 1)));
 
   struct pitch_bin_spec bins[EN_N_PITCH];
   double semi_half = exp2(0.5 / 12.0) - 1.0;
@@ -444,10 +383,13 @@ static int build_acoustic_grid(const float *audio_native, size_t n_native,
         (struct pitch_bin_spec){use_lo, k0, k1, center, rad, a_weight_db(f)};
   }
 
-  struct p16_ctx c16 = {audio_16k, n_16k,       T,        win_lo, win_hi,
-                        bins,      g->e_raw_db, g->e_dba, rms_db, 0};
-  nn_parallel_for(T, 32, p16_worker, &c16);
-  if (c16.oom) {
+  struct rfft *fft_lo = rfft_create(EN_NFFT_LO);
+  struct rfft *fft_hi = rfft_create(EN_NFFT_HI);
+  struct rfft *fft_nat = rfft_create(EN_NFFT_NAT);
+  if (!fft_lo || !fft_hi || !fft_nat) {
+    rfft_destroy(fft_lo);
+    rfft_destroy(fft_hi);
+    rfft_destroy(fft_nat);
     free(rms_db);
     free(dba_raw);
     free(blo_raw);
@@ -465,11 +407,18 @@ static int build_acoustic_grid(const float *audio_native, size_t n_native,
     freqs_nat[k] = (double)k * (double)native_rate / (double)EN_NFFT_NAT;
     a_lin_nat[k] = pow(10.0, a_weight_db(freqs_nat[k]) / 10.0);
   }
-  struct pnat_ctx cnat = {audio_native, n_native,    native_rate, T,
-                          win_nat,      a_lin_nat,   freqs_nat,   dba_raw,
-                          blo_raw,      bmd_raw,     bhi_raw,     cent_raw,
-                          g->kick_db,   g->snare_db, g->hat_db,   hat_lp};
-  nn_parallel_for(T, 64, pnat_worker, &cnat);
+  struct p16_ctx c16 = {audio_16k, n_16k, T,           win_lo,   win_hi, fft_lo,
+                        fft_hi,    bins,  g->e_raw_db, g->e_dba, rms_db};
+  analyze_16k(&c16);
+
+  struct pnat_ctx cnat = {
+      audio_native, n_native,   native_rate, T,         win_nat, fft_nat,
+      a_lin_nat,    freqs_nat,  dba_raw,     blo_raw,   bmd_raw, bhi_raw,
+      cent_raw,     g->kick_db, g->snare_db, g->hat_db, hat_lp};
+  analyze_native(&cnat);
+  rfft_destroy(fft_lo);
+  rfft_destroy(fft_hi);
+  rfft_destroy(fft_nat);
 
   for (int t = 0; t < T; ++t) {
     macro_raw[t] = 0.60 * dba_raw[t] + 0.40 * rms_db[t];

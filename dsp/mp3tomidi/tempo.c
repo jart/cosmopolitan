@@ -197,9 +197,9 @@ int tempo_estimate(const float *audio_16k, size_t n_16k,
     }
   }
 
-  double prev_lp[4] = {0.0, 0.0, 0.0, 0.0};
-  double re[TP_NFFT], im[TP_NFFT];
+#pragma omp parallel for schedule(static)
   for (int f = 0; f < nfr; ++f) {
+    double re[TP_NFFT], im[TP_NFFT];
     int center = f * TP_HOP;
     double e_sum = 0.0;
     for (int i = 0; i < TP_NFFT; ++i) {
@@ -216,14 +216,17 @@ int tempo_estimate(const float *audio_16k, size_t n_16k,
       double bp = 0.0;
       for (int k = b_lo[b]; k <= b_hi[b]; ++k)
         bp += re[k] * re[k] + im[k] * im[k];
-      double lp = log1p(25.0 * bp);
-      if (f > 0) {
-        double df = lp - prev_lp[b];
-        if (df > 0.0)
-          bflux[b][f] = df;
-      }
-      prev_lp[b] = lp;
+      bflux[b][f] = log1p(25.0 * bp);
     }
+  }
+
+  /* Half-wave rectified difference (runs backwards since it's in-place) */
+  for (int b = 0; b < 4; ++b) {
+    for (int f = nfr - 1; f > 0; --f) {
+      double df = bflux[b][f] - bflux[b][f - 1];
+      bflux[b][f] = df > 0.0 ? df : 0.0;
+    }
+    bflux[b][0] = 0.0;
   }
 
   for (int b = 0; b < 4; ++b) {

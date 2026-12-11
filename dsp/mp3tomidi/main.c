@@ -27,7 +27,6 @@
 #include "features.h"
 #include "independent.h"
 #include "midi.h"
-#include "nn.h"
 #include "resample.h"
 #include "retune.h"
 #include "tempo.h"
@@ -396,7 +395,6 @@ static int run_independent_cli(const char *input_audio, const char *output_mid,
   if (!decode_audio_mono(input_audio, &audio))
     return 1;
 
-  nn_init(0);
   int status = 1;
   float *audio_16k = NULL, *retuned = NULL;
   size_t n_16k = 0, n_retuned = 0;
@@ -518,7 +516,6 @@ done:
   free(retuned);
   free(audio_16k);
   free(audio.mono);
-  nn_shutdown();
   return status;
 }
 
@@ -536,7 +533,6 @@ static int run_enhance_midi_cli(const char *input_audio, const char *in_mid,
     return 1;
   }
 
-  nn_init(0);
   int status = 1;
   double t0 = now_s();
   float *a16 = NULL, *retuned = NULL;
@@ -660,7 +656,6 @@ done:
   free(a16);
   midi_loaded_tracks_free(loaded, n_loaded);
   free(audio.mono);
-  nn_shutdown();
   return status;
 }
 

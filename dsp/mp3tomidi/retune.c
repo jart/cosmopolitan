@@ -20,6 +20,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fft.h"
 #include "resample.h"
 
 /*
@@ -36,43 +37,6 @@ static const double RT_STEP_C = 5.0;
 static const double RT_REL = 0.5;
 static const double RT_MIN_CENTS = 10.0;
 static const double RT_MIN_STRENGTH = 0.12;
-
-static void rfft_sqrt_mag_8192(const float *frame, const float *win, double *re,
-                               double *im, float *mag_sqrt) {
-  /* Bit-reversed copy of windowed input */
-  for (int i = 0, j = 0; i < RT_NFFT; ++i) {
-    re[j] = (double)frame[i] * (double)win[i];
-    im[j] = 0.0;
-    int bit = RT_NFFT >> 1;
-    while (bit && (j & bit)) {
-      j ^= bit;
-      bit >>= 1;
-    }
-    j ^= bit;
-  }
-  for (int span = 2; span <= RT_NFFT; span <<= 1) {
-    double step_r = cos(RT_TAU / span);
-    double step_i = -sin(RT_TAU / span);
-    int half = span >> 1;
-    for (int start = 0; start < RT_NFFT; start += span) {
-      double wr = 1.0, wi = 0.0;
-      for (int j = start; j < start + half; ++j) {
-        int k = j + half;
-        double r = wr * re[k] - wi * im[k];
-        double ii = wi * re[k] + wr * im[k];
-        re[k] = re[j] - r;
-        im[k] = im[j] - ii;
-        re[j] += r;
-        im[j] += ii;
-        double nr = wr * step_r - wi * step_i;
-        wi = wi * step_r + wr * step_i;
-        wr = nr;
-      }
-    }
-  }
-  for (int i = 0; i <= RT_NFFT / 2; ++i)
-    mag_sqrt[i] = sqrtf((float)hypot(re[i], im[i]));
-}
 
 /**
  * Estimate tuning offset on 16 kHz mono audio y[0..n-1].
@@ -95,11 +59,9 @@ void retune_estimate(const float *y, size_t n, struct retune_info *out) {
   float *win = (float *)malloc(RT_NFFT * sizeof(float));
   double *cents = (double *)malloc((size_t)n_cents * sizeof(double));
   double *f0 = (double *)malloc((size_t)n_cents * sizeof(double));
-  double *re = (double *)malloc(RT_NFFT * sizeof(double));
-  double *im = (double *)malloc(RT_NFFT * sizeof(double));
-  float *mag = (float *)malloc((RT_NFFT / 2 + 1) * sizeof(float));
-  float *sal = (float *)malloc((size_t)n_cents * sizeof(float));
-  if (!win || !cents || !f0 || !re || !im || !mag || !sal)
+  double *sums = (double *)calloc((size_t)nfr * 3, sizeof(double));
+  struct rfft *fft = rfft_create(RT_NFFT);
+  if (!win || !cents || !f0 || !sums || !fft)
     goto cleanup;
 
   /* np.hanning(n_fft) is symmetric: denom = n_fft - 1 */
@@ -117,8 +79,14 @@ void retune_estimate(const float *y, size_t n, struct retune_info *out) {
     harm_w[h] = pow(0.85, (double)h);
 
   double zr = 0.0, zi = 0.0, wsum = 0.0;
+#pragma omp parallel for schedule(static)
   for (int f = 0; f < nfr; ++f) {
-    rfft_sqrt_mag_8192(y + (size_t)f * RT_HOP, win, re, im, mag);
+    float buf[RT_NFFT], work[RT_NFFT * 2], mag[RT_NFFT / 2 + 1], sal[n_cents];
+    double *acc = sums + (size_t)f * 3;
+    fft_window(y, n, (long)f * RT_HOP, win, RT_NFFT, buf);
+    rfft_power(fft, buf, work, mag, nb);
+    for (int i = 0; i < nb; ++i)
+      mag[i] = sqrtf(sqrtf(mag[i]));
     float mx = 0.0f;
     for (int i = 0; i < n_cents; ++i) {
       float s = 0.0f;
@@ -150,11 +118,18 @@ void retune_estimate(const float *y, size_t n, struct retune_info *out) {
         double cv = cents[j + 1] + d * RT_STEP_C + 50.0;
         cv = cv - 100.0 * floor(cv / 100.0) - 50.0;
         double ang = RT_TAU * cv / 100.0;
-        zr += (double)b * cos(ang);
-        zi += (double)b * sin(ang);
-        wsum += (double)b;
+        acc[0] += (double)b * cos(ang);
+        acc[1] += (double)b * sin(ang);
+        acc[2] += (double)b;
       }
     }
+  }
+
+  /* sum in frame order so result does not depend on number of threads */
+  for (int f = 0; f < nfr; ++f) {
+    zr += sums[f * 3 + 0];
+    zi += sums[f * 3 + 1];
+    wsum += sums[f * 3 + 2];
   }
 
   if (wsum > 0.0) {
@@ -174,10 +149,8 @@ cleanup:
   free(win);
   free(cents);
   free(f0);
-  free(re);
-  free(im);
-  free(mag);
-  free(sal);
+  free(sums);
+  rfft_destroy(fft);
 }
 
 /**
