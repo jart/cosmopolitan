@@ -99,11 +99,11 @@ static char *ind_dup_str(const char *s) {
 }
 
 static int cmp_double(const void *pa, const void *pb) {
-  double a = *(const double *)pa, b = *(const double *)pb;
-  int na = isnan(a), nb = isnan(b);
-  if (na || nb)
-    return na - nb;
-  return (a > b) - (a < b);
+  double a = *(const double *)pa;
+  double b = *(const double *)pb;
+  if (!isunordered(a, b))
+    return (a > b) - (a < b);
+  return isnan(a) - isnan(b);
 }
 
 static double ind_percentile(const double *arr, size_t n, double q) {
