@@ -25,6 +25,8 @@
 ;; (require 'ld-script)
 ;; (require 'make-mode)
 
+(setq gmake "gmake -j12")
+
 (setq cosmo-arch
       (let ((arch (string-trim-right
                    (shell-command-to-string
@@ -223,8 +225,8 @@
          (runs (format "o/$m/%s%s V=5 TESTARGS=-b" name runsuffix))
          (buns (format "o/$m/test/%s_test%s V=5 TESTARGS=-b" name runsuffix)))
     (cond ((not (member ext '("c" "cc" "cpp" "s" "S" "rl" "f" "cu")))
-           (format "m=%s; make -j96 MODE=$m o/$m/%s"
-                   mode
+           (format "m=%s; %s MODE=$m o/$m/%s"
+                   mode gmake
                    (directory-file-name
                     (or (file-name-directory
                          (file-relative-name this root))
@@ -234,7 +236,7 @@
             (cosmo-join
              " && "
              `("m=%s; f=o/$m/%s"
-               ,(concat "make -j96 $f MODE=$m")
+               ,(concat gmake " $f MODE=$m")
                "scp $f $f.dbg win10:; ssh win10 ./%s"))
             mode name (file-name-nondirectory name)))
           ((eq kind 'run-xnu)
@@ -242,35 +244,35 @@
             (cosmo-join
              " && "
              `("m=%s; f=o/$m/%s"
-               ,(concat "make -j96 $f MODE=$m")
+               ,(concat gmake " $f MODE=$m")
                "scp $f $f.dbg xnu:"
                "ssh xnu ./%s"))
             mode name (file-name-nondirectory name)))
           ((and (equal suffix "")
                 (cosmo-contains "_test." (buffer-file-name)))
-           (format "m=%s; make -j96 MODE=$m %s"
-                   mode runs))
+           (format "m=%s; %s MODE=$m %s"
+                   mode gmake runs))
           ((and (equal suffix "")
                 (file-exists-p (format "%s" buddy)))
            (format (cosmo-join
                     " && "
-                    '("m=%s; n=%s; make -j96 o/$m/$n%s.o MODE=$m"
+                    '("m=%s; n=%s; %s o/$m/$n%s.o MODE=$m"
                       ;; "bloat o/$m/%s.o | head"
                       ;; "nm -C --size o/$m/%s.o | sort -r"
                       "echo"
-                      "size -A o/$m/$n.o | grep '^[.T]' | grep -v 'debug\\|command.line\\|stack' | sort -rnk2"
+                      "build/size -A o/$m/$n.o | grep '^[.T]' | grep -v 'debug\\|command.line\\|stack' | sort -rnk2"
                       "build/objdump %s -wzCd o/$m/$n%s.o | c++filt"))
-                   mode name suffix objdumpflags suffix))
+                   mode name gmake suffix objdumpflags suffix))
           ((eq kind 'run)
            (format
             (cosmo-join
              " && "
              `("m=%s; f=o/$m/%s"
-               ,(concat "make -j96 $f MODE=$m")
+               ,(concat gmake " $f MODE=$m")
                "build/run ./$f"))
             mode name))
           ((eq kind 'test)
-           (format `"m=%s; f=o/$m/%s.ok && make -j96 $f MODE=$m" mode name))
+           (format `"m=%s; f=o/$m/%s.ok && %s $f MODE=$m" mode name gmake))
           ((and (file-regular-p this)
                 (file-executable-p this))
            (format "build/run ./%s" file))
@@ -279,10 +281,10 @@
             (cosmo-join
              " && "
              `("m=%s; f=o/$m/%s%s.o"
-               ,(concat "make -j96 $f MODE=$m")
+               ,(concat gmake " $f MODE=$m")
                ;; "nm -C --size $f | sort -r"
                "echo"
-               "size -A $f | grep '^[.T]' | grep -v 'debug\\|command.line\\|stack' | sort -rnk2"
+               "build/size -A $f | grep '^[.T]' | grep -v 'debug\\|command.line\\|stack' | sort -rnk2"
                "build/objdump %s -wzCd $f | c++filt"))
             mode name suffix objdumpflags)))))
 
@@ -504,8 +506,8 @@
           (error "don't know how to show assembly for non c/c++ source file"))
         (let* ((default-directory root)
                (compile-command
-                (format "make %s -j96 MODE=%s %s %s"
-                        (or extra-make-flags "") mode asm-gcc asm-clang)))
+                (format "%s %s MODE=%s %s %s"
+                        gmake (or extra-make-flags "") mode asm-gcc asm-clang)))
           (save-buffer)
           (set-visited-file-modtime (current-time))
           (cosmo--purge-file asm-gcc)
@@ -667,12 +669,12 @@
                (compile (format "sh -c %s" file)))
               ((eq major-mode 'lua-mode)
                (let* ((mode (cosmo--make-mode arg)))
-                 (compile (format "make -j96 MODE=%s o/%s/tool/net/redbean && build/run o/%s/tool/net/redbean -i %s" mode mode mode file))))
+                 (compile (format "%s MODE=%s o/%s/tool/net/redbean && build/run o/%s/tool/net/redbean -i %s" gmake mode mode mode file))))
               ((and (eq major-mode 'python-mode)
                     (cosmo-startswith "third_party/python/Lib/test/" file))
                (let ((mode (cosmo--make-mode arg)))
-                 (compile (format "make -j96 MODE=%s PYHARNESSARGS=-vv PYTESTARGS=-v o/%s/%s.py.runs"
-                                  mode mode (file-name-sans-extension file)))))
+                 (compile (format "%s MODE=%s PYHARNESSARGS=-vv PYTESTARGS=-v o/%s/%s.py.runs"
+                                  gmake mode mode (file-name-sans-extension file)))))
               ((eq major-mode 'python-mode)
                (compile (format "python %s" file)))
               ('t

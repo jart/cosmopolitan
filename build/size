@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ -n "$OBJDUMP" ]; then
+  exec "$OBJDUMP" "$@"
+fi
+BIN=${0%/*}
+exec "$BIN/binutil" size "$@"

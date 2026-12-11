@@ -1,0 +1,43 @@
+#!/bin/sh
+COSMO=${COSMO:-/opt/cosmo}
+CMD=$1
+shift
+
+# detect architecture from e_machine of the first elf file argument
+ARCH=
+for x; do
+  case $x in
+    -*) continue ;;
+  esac
+  [ -f "$x" ] || continue
+  [ "$(od -An -t x1 -N4 "$x" 2>/dev/null | tr -d ' \n')" = 7f454c46 ] || continue
+  case $(od -An -t u2 -j18 -N2 "$x" 2>/dev/null | tr -d ' \n') in
+    62)  ARCH=x86_64 ;;
+    183) ARCH=aarch64 ;;
+  esac
+  [ -n "$ARCH" ] && break
+done
+
+# otherwise guess from the arguments (e.g. o/aarch64/... paths)
+if [ -z "$ARCH" ]; then
+  if printf '%s\n' "$*" | grep aarch64 >/dev/null 2>&1; then
+    ARCH=aarch64
+  else
+    ARCH=x86_64
+  fi
+fi
+
+if [ -x .cosmocc/3.9.2/bin/$ARCH-linux-cosmo-$CMD ]; then
+  CMD=.cosmocc/3.9.2/bin/$ARCH-linux-cosmo-$CMD
+elif [ -x .cosmocc/3.9.2/bin/$ARCH-linux-musl-$CMD ]; then
+  CMD=.cosmocc/3.9.2/bin/$ARCH-linux-musl-$CMD
+elif [ -x "$COSMO/.cosmocc/3.9.2/bin/$ARCH-linux-cosmo-$CMD" ]; then
+  CMD="$COSMO/.cosmocc/3.9.2/bin/$ARCH-linux-cosmo-$CMD"
+elif [ -x "$COSMO/.cosmocc/3.9.2/bin/$ARCH-linux-musl-$CMD" ]; then
+  CMD="$COSMO/.cosmocc/3.9.2/bin/$ARCH-linux-musl-$CMD"
+else
+  echo "error: toolchain not found (try running 'cosmocc --update' or 'make' in the cosmo monorepo)" >&2
+  exit 1
+fi
+
+exec "$CMD" "$@"
