@@ -26,7 +26,7 @@
 typedef long long xmm_t __attribute__((__vector_size__(16), __aligned__(1)));
 typedef long long xmm_a __attribute__((__vector_size__(16), __aligned__(16)));
 
-static __vex void *__memmove(void *dst, const void *src, size_t n) {
+static void *__memmove(void *dst, const void *src, size_t n) {
   char *d;
   size_t i;
   const char *s;

@@ -636,12 +636,6 @@ typedef struct {
 #define __target_clones(x)
 #endif
 
-#if !defined(TINY) && !defined(__AVX__)
-#define __vex __target_clones("avx")
-#else
-#define __vex
-#endif
-
 #define __notice(sym, str)                                                   \
   __attribute__((__section__(".notice"), __aligned__(1))) const char sym[] = \
       "\n\n" str

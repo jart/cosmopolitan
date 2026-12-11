@@ -20,7 +20,7 @@
 #include "third_party/intel/immintrin.internal.h"
 #ifndef __aarch64__
 
-static __vex size_t __strlen(const char *s) {
+static size_t __strlen(const char *s) {
 #if defined(__AVX2__)
   __m256i zv = _mm256_setzero_si256();
   __m256i *v = (__m256i *)((intptr_t)s & -32);
