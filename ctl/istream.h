@@ -7,6 +7,7 @@
 namespace ctl {
 
 class string;
+class wstring;
 
 class istream : public ios
 {
@@ -47,6 +48,15 @@ extern istream cin;
 
 istream&
 ws(istream& is);
+
+// Reads up to the next `delim`, which is consumed but not stored.
+istream&
+getline(istream&, ctl::string&, char = '\n');
+
+// Reads up to the next `delim`, decoding utf-8. Bytes that aren't part
+// of valid utf-8 are passed through as is, so they come out as latin-1.
+istream&
+getline(istream&, ctl::wstring&, wchar_t = L'\n');
 
 } // namespace ctl
 

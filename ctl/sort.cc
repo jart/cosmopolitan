@@ -1,7 +1,7 @@
 // -*- mode:c++; indent-tabs-mode:nil; c-basic-offset:4; coding:utf-8 -*-
 // vi: set et ft=cpp ts=4 sts=4 sw=4 fenc=utf-8 :vi
 //
-// Copyright 2026 Justin Alexander Roberts Tunney
+// Copyright 2026 Justine Alexandra Roberts Tunney
 //
 // Permission to use, copy, modify, and/or distribute this software for
 // any purpose with or without fee is hereby granted, provided that the

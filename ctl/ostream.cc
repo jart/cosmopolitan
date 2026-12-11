@@ -19,8 +19,12 @@
 #include "ostream.h"
 #include "dubble.h"
 #include "libc/fmt/itoa.h"
+#include "libc/intrin/bsr.h"
+#include "libc/serialize.h"
 #include "libc/stdio/stdio.h"
+#include "libc/str/str.h"
 #include "string_view.h"
+#include "wstring_view.h"
 
 namespace ctl {
 
@@ -150,6 +154,30 @@ ostream::operator<<(const string_view& s)
     if (good() && s.size())
         if (!fwrite(s.data(), s.size(), 1, file_))
             setstate(badbit);
+    return *this;
+}
+
+ostream&
+ostream::operator<<(const wchar_t* s)
+{
+    if (s)
+        *this << wstring_view(s);
+    return *this;
+}
+
+ostream&
+ostream::operator<<(const wstring_view& s)
+{
+    size_t i = 0;
+    while (good() && i < s.size()) {
+        char b[8];
+        wchar_t c = s[i++];
+        uint64_t w = tpenc(c);
+        size_t n = w ? (bsrll(w) >> 3) + 1 : 1;
+        WRITE64LE(b, w);
+        if (fwrite(b, 1, n, file_) != n)
+            setstate(badbit);
+    }
     return *this;
 }
 

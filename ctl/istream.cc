@@ -21,9 +21,11 @@
 #include "libc/fmt/conv.h"
 #include "libc/stdio/stdio.h"
 #include "libc/str/str.h"
+#include "libc/str/thompike.h"
 #include "numeric_limits.h"
 #include "string.h"
 #include "utility.h"
+#include "wstring.h"
 
 namespace ctl {
 
@@ -232,6 +234,59 @@ ws(istream& is)
     int ch;
     while ((ch = is.peek()) != EOF && isspace(ch))
         is.get();
+    return is;
+}
+
+istream&
+getline(istream& is, string& s, char delim)
+{
+    s.clear();
+    for (size_t n = 0;; ++n) {
+        int c = is.get();
+        if (c == EOF) {
+            if (!n)
+                is.setstate(ios_base::failbit);
+            break;
+        }
+        if (c == delim)
+            break;
+        s += static_cast<char>(c);
+    }
+    return is;
+}
+
+istream&
+getline(istream& is, wstring& s, wchar_t delim)
+{
+    s.clear();
+    for (size_t n = 0;; ++n) {
+        int c = is.get();
+        if (c == EOF) {
+            if (!n)
+                is.setstate(ios_base::failbit);
+            break;
+        }
+        wint_t x = c;
+        if (x >= 0300) {
+            unsigned char took[8];
+            size_t j = 0, m = ThomPikeLen(x) - 1;
+            while (j < m && ThomPikeCont(is.peek()))
+                took[j++] = is.get();
+            if (j < m) {
+                // a bad sequence's bytes are kept as latin-1
+                s += x;
+                for (size_t k = 0; k < j; ++k)
+                    s += took[k];
+                continue;
+            }
+            x = ThomPikeByte(x);
+            for (size_t k = 0; k < j; ++k)
+                x = ThomPikeMerge(x, took[k]);
+        }
+        if (x == (wint_t)delim)
+            break;
+        s += x;
+    }
     return is;
 }
 

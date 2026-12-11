@@ -8,6 +8,13 @@
 #include "new.h"
 #include "utility.h"
 
+// ctl::sort() is a veneer over cosmo's qsort_r(), which is quicksort
+// that falls back to smoothsort on quadratic patterns. It's O(n log n)
+// in the worst case, uses O(log n) stack, and isn't stable.
+//
+// Your comparator mustn't throw, since it's called from inside a C
+// function.
+
 namespace ctl {
 
 namespace detail {
@@ -15,6 +22,8 @@ namespace detail {
 void
 sort_r(void*, size_t, size_t, int (*)(const void*, const void*, void*), void*);
 
+// qsort_r() wants to hear about equality, since it partitions three
+// ways, so asking a less-than for a three-way answer takes two calls.
 template<typename T, typename Compare>
 int
 sort_compare(const T& x, const T& y, Compare& comp)
@@ -62,17 +71,28 @@ sort(RandomIt first, RandomIt last, Compare comp)
     size_t n = last - first;
     if (n < 2)
         return;
+
+    // an array of plain old data can be sorted where it sits
     if constexpr (ctl::is_same_v<RandomIt, T*> && __is_trivially_copyable(T)) {
         detail::sort_r(
           first, n, sizeof(T), detail::sort_direct<T, Compare>, &comp);
         return;
     }
+
+    // anything else can't be moved around with memcpy(), so we sort the
+    // indices instead, where idx[i] says which element belongs at i
     size_t* idx = new size_t[n];
     for (size_t i = 0; i < n; ++i)
         idx[i] = i;
     detail::sort_context<RandomIt, Compare> ctx{ first, comp };
-    detail::sort_r(
-      idx, n, sizeof(size_t), detail::sort_indirect<RandomIt, Compare>, &ctx);
+    detail::sort_r(idx,
+                   n,
+                   sizeof(size_t),
+                   detail::sort_indirect<RandomIt, Compare>,
+                   &ctx);
+
+    // then walk each cycle of that permutation, which puts everything
+    // in its place with one move apiece, plus one per cycle
     for (size_t i = 0; i < n; ++i) {
         if (idx[i] == i)
             continue;
