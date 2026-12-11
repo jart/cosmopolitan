@@ -301,6 +301,7 @@ include third_party/ncurses/BUILD.mk		# │
 include third_party/readline/BUILD.mk		# │
 include third_party/libcxxabi/BUILD.mk		# |
 include third_party/miniaudio/BUILD.mk		# |
+include dsp/mp3tomidi/BUILD.mk			# │
 include third_party/double-conversion/BUILD.mk	# │
 include dsp/prog/BUILD.mk			# │
 include ctl/BUILD.mk				# │
@@ -363,7 +364,6 @@ include tool/net/BUILD.mk
 include tool/viz/BUILD.mk
 include tool/BUILD.mk
 include net/turfwar/BUILD.mk
-include net/mp3tomidi/BUILD.mk
 include test/libc/tinymath/BUILD.mk
 include test/libc/intrin/BUILD.mk
 include test/libc/mem/BUILD.mk
