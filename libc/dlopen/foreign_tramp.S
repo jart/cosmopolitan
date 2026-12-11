@@ -55,6 +55,11 @@ foreign_tramp:
 	call	__sig_block
 	mov	%rax,-0xc0(%rbp)
 
+//	move stack arguments
+	lea	-SIZE(%rbp),%rdi
+	lea	SKEW(%rbp),%rsi
+	call	__foreign_copyargs
+
 //	switch to foreign tls
 #if SupportsXnu() || SupportsWindows()
 	call	__get_tls_rax
@@ -62,42 +67,11 @@ foreign_tramp:
 	mov	%fs:0x30,%rax
 #endif
 	mov	%rax,-0xc8(%rbp)
-	mov	__foreign+8(%rip),%rdi
+	call	__foreign_tp
+	test	%rax,%rax
+	cmovz	-0xc8(%rbp),%rax
+	mov	%rax,%rdi
 	call	__set_tls
-
-//	move stack arguments
-	movdqu	SKEW+0x00(%rbp),%xmm0
-	movdqu	SKEW+0x10(%rbp),%xmm1
-	movdqu	SKEW+0x20(%rbp),%xmm2
-	movdqu	SKEW+0x30(%rbp),%xmm3
-	movdqu	SKEW+0x40(%rbp),%xmm4
-	movdqu	SKEW+0x50(%rbp),%xmm5
-	movdqu	SKEW+0x60(%rbp),%xmm6
-	movdqu	SKEW+0x70(%rbp),%xmm7
-	movdqu	%xmm0,-SIZE+0x00(%rbp)
-	movdqu	%xmm1,-SIZE+0x10(%rbp)
-	movdqu	%xmm2,-SIZE+0x20(%rbp)
-	movdqu	%xmm3,-SIZE+0x30(%rbp)
-	movdqu	%xmm4,-SIZE+0x40(%rbp)
-	movdqu	%xmm5,-SIZE+0x50(%rbp)
-	movdqu	%xmm6,-SIZE+0x60(%rbp)
-	movdqu	%xmm7,-SIZE+0x70(%rbp)
-	movdqu	SKEW+0x80(%rbp),%xmm0
-	movdqu	SKEW+0x90(%rbp),%xmm1
-	movdqu	SKEW+0xa0(%rbp),%xmm2
-	movdqu	SKEW+0xb0(%rbp),%xmm3
-	movdqu	SKEW+0xc0(%rbp),%xmm4
-	movdqu	SKEW+0xd0(%rbp),%xmm5
-	movdqu	SKEW+0xe0(%rbp),%xmm6
-	movdqu	SKEW+0xf0(%rbp),%xmm7
-	movdqu	%xmm0,-SIZE+0x80(%rbp)
-	movdqu	%xmm1,-SIZE+0x90(%rbp)
-	movdqu	%xmm2,-SIZE+0xa0(%rbp)
-	movdqu	%xmm3,-SIZE+0xb0(%rbp)
-	movdqu	%xmm4,-SIZE+0xc0(%rbp)
-	movdqu	%xmm5,-SIZE+0xd0(%rbp)
-	movdqu	%xmm6,-SIZE+0xe0(%rbp)
-	movdqu	%xmm7,-SIZE+0xf0(%rbp)
 
 //	restore vector arguments
 	movdqu	-0x10(%rbp),%xmm0
@@ -169,24 +143,17 @@ foreign_tramp:
 	bl	__sig_block
 	str	x0,[sp,0xd8]
 
+//	switch to foreign tls
+	bl	__foreign_tp
+	cbz	x0,1f
+	msr	tpidr_el0,x0
+1:
+
 //	move stack arguments
 	sub	sp,sp,#0x100
-	ldp	q0,q1,[sp,SIZE+0x00]
-	ldp	q2,q3,[sp,SIZE+0x20]
-	ldp	q4,q5,[sp,SIZE+0x40]
-	ldp	q6,q7,[sp,SIZE+0x60]
-	stp	q0,q1,[sp,0x00]
-	stp	q2,q3,[sp,0x20]
-	stp	q4,q5,[sp,0x40]
-	stp	q6,q7,[sp,0x60]
-	ldp	q0,q1,[sp,SIZE+0x80]
-	ldp	q2,q3,[sp,SIZE+0xa0]
-	ldp	q4,q5,[sp,SIZE+0xc0]
-	ldp	q6,q7,[sp,SIZE+0xe0]
-	stp	q0,q1,[sp,0x80]
-	stp	q2,q3,[sp,0xa0]
-	stp	q4,q5,[sp,0xc0]
-	stp	q6,q7,[sp,0xe0]
+	mov	x0,sp
+	add	x1,sp,#0x200
+	bl	__foreign_copyargs
 
 //	restore vector arguments
 	ldp	q0,q1,[sp,0x100+0x10]
@@ -216,6 +183,9 @@ foreign_tramp:
 	stp	x2,x3,[sp,0xa0]
 	stp	x4,x5,[sp,0xb0]
 	stp	x6,x7,[sp,0xc0]
+
+//	restore tls, which clone() sets to x28
+	msr	tpidr_el0,x28
 
 //	unblock signals
 	ldr	x0,[sp,0xd8]
