@@ -154,7 +154,9 @@ o/$(MODE)/examples/picol.dbg:					\
 
 o/$(MODE)/usr/share/dict/words.zip.o: private ZIPOBJ_FLAGS += -C2
 
-o/$(MODE)/examples/blas.o: private COPTS += -O3 -fopenmp
+o/$(MODE)/examples/blas1.o: private COPTS += -O3 -fopenmp
+o/$(MODE)/examples/blas2.o: private COPTS += -O3 -fopenmp
+o/$(MODE)/examples/blas3.o: private COPTS += -O3 -fopenmp
 
 $(EXAMPLES_OBJS): examples/BUILD.mk
 
