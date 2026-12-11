@@ -33,7 +33,7 @@ __static_yoink("arm_optimized_routines_notice");
 #define B __erff_data.erff_poly_B
 
 /* Top 12 bits of a float.  */
-static inline uint32_t
+forceinline uint32_t
 top12 (float x)
 {
   return asuint (x) >> 20;
@@ -43,6 +43,7 @@ top12 (float x)
    using either a pure polynomial approximation or
    the exponential of a polynomial.
    Worst-case error is 1.09ulps at 0x1.c111acp-1.  */
+__target_clones("fma")
 float
 erff (float x)
 {

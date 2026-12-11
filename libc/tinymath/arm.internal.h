@@ -505,5 +505,22 @@ extern const struct v_log_data
   } table[1 << V_LOG_TABLE_BITS];
 } __v_log_data HIDDEN;
 
+#define LOG1P_NCOEFFS 19
+extern const struct log1p_data
+{
+  double coeffs[LOG1P_NCOEFFS];
+} __log1p_data HIDDEN;
+
+extern const struct log1p_data __log1p_data;
+
+#define LOG1PF_2U5
+#define LOG1PF_NCOEFFS 9
+extern const struct log1pf_data
+{
+  float coeffs[LOG1PF_NCOEFFS];
+} __log1pf_data HIDDEN;
+
+extern const struct log1pf_data __log1pf_data;
+
 COSMOPOLITAN_C_END_
 #endif /* COSMOPOLITAN_LIBC_TINYMATH_ARM_H_ */

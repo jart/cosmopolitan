@@ -54,6 +54,7 @@ top32 (double x)
  *
  * @raise ERANGE on underflow
  */
+__target_clones("fma")
 double
 erf (double x)
 {
