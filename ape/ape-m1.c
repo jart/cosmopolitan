@@ -1,7 +1,7 @@
 /*-*- mode:c;indent-tabs-mode:nil;c-basic-offset:2;tab-width:8;coding:utf-8 -*-│
 │ vi: set et ft=c ts=2 sts=2 sw=2 fenc=utf-8                               :vi │
 ╞══════════════════════════════════════════════════════════════════════════════╡
-│ Copyright 2021 Justine Alexandra Roberts Tunney                              │
+│ Copyright 2026 Justin Alexander Roberts Tunney                               │
 │                                                                              │
 │ Permission to use, copy, modify, and/or distribute this software for         │
 │ any purpose with or without fee is hereby granted, provided that the         │
@@ -147,10 +147,82 @@ struct Syslib {
 #define AT_GID                      13
 #define AT_EGID                     14
 #define AT_HWCAP                    16
-#define AT_HWCAP2                   16
 #define AT_SECURE                   23
 #define AT_RANDOM                   25
+#define AT_HWCAP2                   26
 #define AT_EXECFN                   31
+
+/* linux hwcap bits */
+#define HWCAP_FP       (1 << 0)
+#define HWCAP_ASIMD    (1 << 1)
+#define HWCAP_AES      (1 << 3)
+#define HWCAP_PMULL    (1 << 4)
+#define HWCAP_SHA1     (1 << 5)
+#define HWCAP_SHA2     (1 << 6)
+#define HWCAP_CRC32    (1 << 7)
+#define HWCAP_ATOMICS  (1 << 8)
+#define HWCAP_FPHP     (1 << 9)
+#define HWCAP_ASIMDHP  (1 << 10)
+#define HWCAP_ASIMDRDM (1 << 12)
+#define HWCAP_JSCVT    (1 << 13)
+#define HWCAP_FCMA     (1 << 14)
+#define HWCAP_LRCPC    (1 << 15)
+#define HWCAP_DCPOP    (1 << 16)
+#define HWCAP_SHA3     (1 << 17)
+#define HWCAP_ASIMDDP  (1 << 20)
+#define HWCAP_SHA512   (1 << 21)
+#define HWCAP_ASIMDFHM (1 << 23)
+#define HWCAP_DIT      (1 << 24)
+#define HWCAP_USCAT    (1 << 25)
+#define HWCAP_ILRCPC   (1 << 26)
+#define HWCAP_FLAGM    (1 << 27)
+#define HWCAP_SSBS     (1 << 28)
+#define HWCAP_SB       (1 << 29)
+#define HWCAP_PACA     (1 << 30)
+#define HWCAP_PACG     (1UL << 31)
+
+#define HWCAP2_DCPODP      (1 << 0)
+#define HWCAP2_FLAGM2      (1 << 7)
+#define HWCAP2_FRINT       (1 << 8)
+#define HWCAP2_I8MM        (1 << 13)
+#define HWCAP2_BF16        (1 << 14)
+#define HWCAP2_RNG         (1 << 16)
+#define HWCAP2_BTI         (1 << 17)
+#define HWCAP2_ECV         (1 << 19)
+#define HWCAP2_AFP         (1 << 20)
+#define HWCAP2_RPRES       (1 << 21)
+#define HWCAP2_SME         (1 << 23)
+#define HWCAP2_SME_I16I64  (1 << 24)
+#define HWCAP2_SME_F64F64  (1 << 25)
+#define HWCAP2_SME_I8I32   (1 << 26)
+#define HWCAP2_SME_F16F32  (1 << 27)
+#define HWCAP2_SME_B16F32  (1 << 28)
+#define HWCAP2_SME_F32F32  (1 << 29)
+#define HWCAP2_SME_FA64    (1 << 30)
+#define HWCAP2_WFXT        (1UL << 31)
+#define HWCAP2_EBF16       (1UL << 32)
+#define HWCAP2_CSSC        (1UL << 34)
+#define HWCAP2_SME2        (1UL << 37)
+#define HWCAP2_SME2P1      (1UL << 38)
+#define HWCAP2_SME_I16I32  (1UL << 39)
+#define HWCAP2_SME_BI32I32 (1UL << 40)
+#define HWCAP2_SME_B16B16  (1UL << 41)
+#define HWCAP2_SME_F16F16  (1UL << 42)
+#define HWCAP2_MOPS        (1UL << 43)
+#define HWCAP2_HBC         (1UL << 44)
+#define HWCAP2_SVE_B16B16  (1UL << 45)
+#define HWCAP2_LRCPC3      (1UL << 46)
+#define HWCAP2_LSE128      (1UL << 47)
+
+/* every apple silicon chip is at least armv8.4-a with crypto. we assume
+   these features if we're on a version of macos that's so old it doesn't
+   have hw.optional.arm.FEAT_xxx (i.e. macos 11) */
+#define HWCAP_FLOOR                                                          \
+  (HWCAP_FP | HWCAP_ASIMD | HWCAP_AES | HWCAP_PMULL | HWCAP_SHA1 |           \
+   HWCAP_SHA2 | HWCAP_CRC32 | HWCAP_ATOMICS | HWCAP_ASIMDRDM | HWCAP_DCPOP | \
+   HWCAP_JSCVT | HWCAP_FCMA | HWCAP_LRCPC | HWCAP_PACA | HWCAP_PACG |        \
+   HWCAP_ASIMDDP | HWCAP_FLAGM | HWCAP_ILRCPC | HWCAP_USCAT | HWCAP_DIT)
+#define HWCAP2_FLOOR (HWCAP2_DCPODP | HWCAP2_FLAGM2 | HWCAP2_FRINT)
 
 #define EF_APE_MODERN      0x101ca75
 #define EF_APE_MODERN_MASK 0x1ffffff
@@ -581,6 +653,117 @@ static long sys_sysctlnametomib(const char *name, int *mibp, size_t *sizep) {
   return sysret(sysctlnametomib(name, mibp, sizep));
 }
 
+/* maps xnu cpu feature sysctls to linux hwcap bits
+
+   certain features are never advertised, even if xnu reports them:
+
+   - HWCAP_CPUID: xnu raises SIGILL on mrs of id registers
+   - HWCAP_EVTSTRM: xnu doesn't promise the timer event stream
+   - HWCAP2_MTE: xnu doesn't have linux's PROT_MTE and prctl() api */
+static const struct HwcapSysctl {
+  const char *name;
+  int word; /* 1 for AT_HWCAP, 2 for AT_HWCAP2 */
+  unsigned long bits;
+} kHwcapSysctls[] = {
+    {"hw.optional.floatingpoint", 1, HWCAP_FP},
+    {"hw.optional.AdvSIMD", 1, HWCAP_ASIMD},
+    {"hw.optional.arm.AdvSIMD", 1, HWCAP_ASIMD},
+    {"hw.optional.neon", 1, HWCAP_ASIMD},
+    {"hw.optional.arm.FEAT_AES", 1, HWCAP_AES},
+    {"hw.optional.arm.FEAT_PMULL", 1, HWCAP_PMULL},
+    {"hw.optional.arm.FEAT_SHA1", 1, HWCAP_SHA1},
+    {"hw.optional.arm.FEAT_SHA256", 1, HWCAP_SHA2},
+    {"hw.optional.arm.FEAT_CRC32", 1, HWCAP_CRC32},
+    {"hw.optional.armv8_crc32", 1, HWCAP_CRC32},
+    {"hw.optional.arm.FEAT_LSE", 1, HWCAP_ATOMICS},
+    {"hw.optional.armv8_1_atomics", 1, HWCAP_ATOMICS},
+    {"hw.optional.arm.FEAT_FP16", 1, HWCAP_FPHP | HWCAP_ASIMDHP},
+    {"hw.optional.neon_fp16", 1, HWCAP_FPHP | HWCAP_ASIMDHP},
+    {"hw.optional.arm.FEAT_RDM", 1, HWCAP_ASIMDRDM},
+    {"hw.optional.arm.FEAT_JSCVT", 1, HWCAP_JSCVT},
+    {"hw.optional.arm.FEAT_FCMA", 1, HWCAP_FCMA},
+    {"hw.optional.armv8_3_compnum", 1, HWCAP_FCMA},
+    {"hw.optional.arm.FEAT_LRCPC", 1, HWCAP_LRCPC},
+    {"hw.optional.arm.FEAT_DPB", 1, HWCAP_DCPOP},
+    {"hw.optional.arm.FEAT_SHA3", 1, HWCAP_SHA3},
+    {"hw.optional.armv8_2_sha3", 1, HWCAP_SHA3},
+    {"hw.optional.arm.FEAT_DotProd", 1, HWCAP_ASIMDDP},
+    {"hw.optional.arm.FEAT_SHA512", 1, HWCAP_SHA512},
+    {"hw.optional.armv8_2_sha512", 1, HWCAP_SHA512},
+    {"hw.optional.arm.FEAT_FHM", 1, HWCAP_ASIMDFHM},
+    {"hw.optional.armv8_2_fhm", 1, HWCAP_ASIMDFHM},
+    {"hw.optional.arm.FEAT_DIT", 1, HWCAP_DIT},
+    {"hw.optional.arm.FEAT_LSE2", 1, HWCAP_USCAT},
+    {"hw.optional.arm.FEAT_LRCPC2", 1, HWCAP_ILRCPC},
+    {"hw.optional.arm.FEAT_FlagM", 1, HWCAP_FLAGM},
+    {"hw.optional.arm.FEAT_SSBS", 1, HWCAP_SSBS},
+    {"hw.optional.arm.FEAT_SB", 1, HWCAP_SB},
+    {"hw.optional.arm.FEAT_PAuth", 1, HWCAP_PACA | HWCAP_PACG},
+    {"hw.optional.arm.FEAT_DPB2", 2, HWCAP2_DCPODP},
+    {"hw.optional.arm.FEAT_FlagM2", 2, HWCAP2_FLAGM2},
+    {"hw.optional.arm.FEAT_FRINTTS", 2, HWCAP2_FRINT},
+    {"hw.optional.arm.FEAT_I8MM", 2, HWCAP2_I8MM},
+    {"hw.optional.arm.FEAT_BF16", 2, HWCAP2_BF16},
+    {"hw.optional.arm.FEAT_RNG", 2, HWCAP2_RNG},
+    {"hw.optional.arm.FEAT_BTI", 2, HWCAP2_BTI},
+    {"hw.optional.arm.FEAT_ECV", 2, HWCAP2_ECV},
+    {"hw.optional.arm.FEAT_AFP", 2, HWCAP2_AFP},
+    {"hw.optional.arm.FEAT_RPRES", 2, HWCAP2_RPRES},
+    {"hw.optional.arm.FEAT_SME", 2, HWCAP2_SME},
+    {"hw.optional.arm.FEAT_SME_I16I64", 2, HWCAP2_SME_I16I64},
+    {"hw.optional.arm.FEAT_SME_F64F64", 2, HWCAP2_SME_F64F64},
+    {"hw.optional.arm.SME_I8I32", 2, HWCAP2_SME_I8I32},
+    {"hw.optional.arm.SME_F16F32", 2, HWCAP2_SME_F16F32},
+    {"hw.optional.arm.SME_B16F32", 2, HWCAP2_SME_B16F32},
+    {"hw.optional.arm.SME_F32F32", 2, HWCAP2_SME_F32F32},
+    {"hw.optional.arm.FEAT_SME_FA64", 2, HWCAP2_SME_FA64},
+    {"hw.optional.arm.FEAT_WFxT", 2, HWCAP2_WFXT},
+    {"hw.optional.arm.FEAT_EBF16", 2, HWCAP2_EBF16},
+    {"hw.optional.arm.FEAT_CSSC", 2, HWCAP2_CSSC},
+    {"hw.optional.arm.FEAT_SME2", 2, HWCAP2_SME2},
+    {"hw.optional.arm.FEAT_SME2p1", 2, HWCAP2_SME2P1},
+    {"hw.optional.arm.SME_I16I32", 2, HWCAP2_SME_I16I32},
+    {"hw.optional.arm.SME_BI32I32", 2, HWCAP2_SME_BI32I32},
+    {"hw.optional.arm.FEAT_SME_B16B16", 2, HWCAP2_SME_B16B16},
+    {"hw.optional.arm.FEAT_SME_F16F16", 2, HWCAP2_SME_F16F16},
+    {"hw.optional.arm.FEAT_MOPS", 2, HWCAP2_MOPS},
+    {"hw.optional.arm.FEAT_HBC", 2, HWCAP2_HBC},
+    {"hw.optional.arm.FEAT_SVE_B16B16", 2, HWCAP2_SVE_B16B16},
+    {"hw.optional.arm.FEAT_LRCPC3", 2, HWCAP2_LRCPC3},
+    {"hw.optional.arm.FEAT_LSE128", 2, HWCAP2_LSE128},
+};
+
+/* returns 1 if feature is present, 0 if absent, or -1 if unknown to xnu */
+static int GetSysctlFlag(const char *name) {
+  int x = 0;
+  size_t n = sizeof(x);
+  if (sysctlbyname(name, &x, &n, 0, 0)) {
+    return -1;
+  }
+  return !!x;
+}
+
+/* determines linux at_hwcap and at_hwcap2 for apple silicon processors */
+static void GetHwcaps(unsigned long *hwcap, unsigned long *hwcap2) {
+  unsigned i;
+  unsigned long *w;
+  *hwcap = 0;
+  *hwcap2 = 0;
+  for (i = 0; i < sizeof(kHwcapSysctls) / sizeof(*kHwcapSysctls); ++i) {
+    w = kHwcapSysctls[i].word == 1 ? hwcap : hwcap2;
+    if ((*w & kHwcapSysctls[i].bits) == kHwcapSysctls[i].bits) {
+      continue; /* already found using an alias */
+    }
+    if (GetSysctlFlag(kHwcapSysctls[i].name) > 0) {
+      *w |= kHwcapSysctls[i].bits;
+    }
+  }
+  if (GetSysctlFlag("hw.optional.arm.FEAT_AES") == -1) {
+    *hwcap |= HWCAP_FLOOR;
+    *hwcap2 |= HWCAP2_FLOOR;
+  }
+}
+
 __attribute__((__noreturn__)) static void Spawn(const char *exe, int fd,
                                                 long *sp, struct ElfEhdr *e,
                                                 struct ElfPhdr *p,
@@ -814,6 +997,7 @@ static const char *TryElf(struct ApeLoader *M, union ElfEhdrBuf *ebuf,
   unsigned size;
   struct ElfEhdr *e;
   struct ElfPhdr *p;
+  unsigned long hwcap, hwcap2;
 
   /* validate elf header */
   e = &ebuf->ehdr;
@@ -899,6 +1083,7 @@ static const char *TryElf(struct ApeLoader *M, union ElfEhdrBuf *ebuf,
   }
 
   /* simulate linux auxiliary values */
+  GetHwcaps(&hwcap, &hwcap2);
   auxv[0] = AT_PHDR;
   auxv[1] = (long)&M->phdr.phdr;
   auxv[2] = AT_PHENT;
@@ -920,9 +1105,9 @@ static const char *TryElf(struct ApeLoader *M, union ElfEhdrBuf *ebuf,
   auxv[18] = AT_EGID;
   auxv[19] = getegid();
   auxv[20] = AT_HWCAP;
-  auxv[21] = 0xffb3ffffu;
+  auxv[21] = hwcap;
   auxv[22] = AT_HWCAP2;
-  auxv[23] = 0x181;
+  auxv[23] = hwcap2;
   auxv[24] = AT_SECURE;
   auxv[25] = issetugid();
   auxv[26] = AT_RANDOM;
@@ -1066,8 +1251,8 @@ int main(int argc, char **argv, char **envp) {
          "       ape - PROG [ARGV0,ARGV1,...]\n"
          "         PROG.ape [ARGV1,ARGV2,...]\n"
          "actually portable executable loader silicon 1.10\n"
-         "copyrights 2023 justine alexandra roberts tunney\n"
-         "https://justine.lol/ape.html\n");
+         "copyrighted 2026 justin alexander roberts tunney\n"
+         "https://jart.dev/ape.html\n");
     _exit(1);
   } else {
     prog = (char *)sp[2];

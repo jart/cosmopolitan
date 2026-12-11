@@ -131,6 +131,96 @@ int main(int argc, char *argv[]) {
     puts("HWCAP2_BTI");
   if (x & HWCAP2_MTE)
     puts("HWCAP2_MTE");
+  if (x & HWCAP2_ECV)
+    puts("HWCAP2_ECV");
+  if (x & HWCAP2_AFP)
+    puts("HWCAP2_AFP");
+  if (x & HWCAP2_RPRES)
+    puts("HWCAP2_RPRES");
+  if (x & HWCAP2_MTE3)
+    puts("HWCAP2_MTE3");
+  if (x & HWCAP2_SME)
+    puts("HWCAP2_SME");
+  if (x & HWCAP2_SME_I16I64)
+    puts("HWCAP2_SME_I16I64");
+  if (x & HWCAP2_SME_F64F64)
+    puts("HWCAP2_SME_F64F64");
+  if (x & HWCAP2_SME_I8I32)
+    puts("HWCAP2_SME_I8I32");
+  if (x & HWCAP2_SME_F16F32)
+    puts("HWCAP2_SME_F16F32");
+  if (x & HWCAP2_SME_B16F32)
+    puts("HWCAP2_SME_B16F32");
+  if (x & HWCAP2_SME_F32F32)
+    puts("HWCAP2_SME_F32F32");
+  if (x & HWCAP2_SME_FA64)
+    puts("HWCAP2_SME_FA64");
+  if (x & HWCAP2_WFXT)
+    puts("HWCAP2_WFXT");
+  if (x & HWCAP2_EBF16)
+    puts("HWCAP2_EBF16");
+  if (x & HWCAP2_SVE_EBF16)
+    puts("HWCAP2_SVE_EBF16");
+  if (x & HWCAP2_CSSC)
+    puts("HWCAP2_CSSC");
+  if (x & HWCAP2_RPRFM)
+    puts("HWCAP2_RPRFM");
+  if (x & HWCAP2_SVE2P1)
+    puts("HWCAP2_SVE2P1");
+  if (x & HWCAP2_SME2)
+    puts("HWCAP2_SME2");
+  if (x & HWCAP2_SME2P1)
+    puts("HWCAP2_SME2P1");
+  if (x & HWCAP2_SME_I16I32)
+    puts("HWCAP2_SME_I16I32");
+  if (x & HWCAP2_SME_BI32I32)
+    puts("HWCAP2_SME_BI32I32");
+  if (x & HWCAP2_SME_B16B16)
+    puts("HWCAP2_SME_B16B16");
+  if (x & HWCAP2_SME_F16F16)
+    puts("HWCAP2_SME_F16F16");
+  if (x & HWCAP2_MOPS)
+    puts("HWCAP2_MOPS");
+  if (x & HWCAP2_HBC)
+    puts("HWCAP2_HBC");
+  if (x & HWCAP2_SVE_B16B16)
+    puts("HWCAP2_SVE_B16B16");
+  if (x & HWCAP2_LRCPC3)
+    puts("HWCAP2_LRCPC3");
+  if (x & HWCAP2_LSE128)
+    puts("HWCAP2_LSE128");
+  if (x & HWCAP2_FPMR)
+    puts("HWCAP2_FPMR");
+  if (x & HWCAP2_LUT)
+    puts("HWCAP2_LUT");
+  if (x & HWCAP2_FAMINMAX)
+    puts("HWCAP2_FAMINMAX");
+  if (x & HWCAP2_F8CVT)
+    puts("HWCAP2_F8CVT");
+  if (x & HWCAP2_F8FMA)
+    puts("HWCAP2_F8FMA");
+  if (x & HWCAP2_F8DP4)
+    puts("HWCAP2_F8DP4");
+  if (x & HWCAP2_F8DP2)
+    puts("HWCAP2_F8DP2");
+  if (x & HWCAP2_F8E4M3)
+    puts("HWCAP2_F8E4M3");
+  if (x & HWCAP2_F8E5M2)
+    puts("HWCAP2_F8E5M2");
+  if (x & HWCAP2_SME_LUTV2)
+    puts("HWCAP2_SME_LUTV2");
+  if (x & HWCAP2_SME_F8F16)
+    puts("HWCAP2_SME_F8F16");
+  if (x & HWCAP2_SME_F8F32)
+    puts("HWCAP2_SME_F8F32");
+  if (x & HWCAP2_SME_SF8FMA)
+    puts("HWCAP2_SME_SF8FMA");
+  if (x & HWCAP2_SME_SF8DP4)
+    puts("HWCAP2_SME_SF8DP4");
+  if (x & HWCAP2_SME_SF8DP2)
+    puts("HWCAP2_SME_SF8DP2");
+  if (x & HWCAP2_POE)
+    puts("HWCAP2_POE");
 
 #endif /* __aarch64__ */
 }
