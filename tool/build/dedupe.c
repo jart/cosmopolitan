@@ -1,4 +1,4 @@
-// Copyright 2025 Justine Alexandra Roberts Tunney
+// Copyright 2026 Justin Alexander Roberts Tunney
 //
 // Permission to use, copy, modify, and/or distribute this software for
 // any purpose with or without fee is hereby granted, provided that the
@@ -50,7 +50,7 @@
 #include "third_party/haclstar/haclstar.h"
 
 static const char *help = "\
-Copyright 2025 Justine Alexandra Roberts Tunney - ISC license\n\
+Copyright 2026 Justin Alexander Roberts Tunney - ISC license\n\
 Deduplicator 1.0 (2025-04-18). Usage:\n\
 dedupe [FLAGS...] [FILES...]\n\
   The default action is to create hard links between duplicate files.\n\

@@ -19,10 +19,6 @@
 #include "libc/fmt/wintime.internal.h"
 #include "libc/zip.h"
 
-static inline int pop(int x) {
-  return !!(x & 1) + !!(x & 2) + !!(x & 4);
-}
-
 /**
  * Extracts modified/access/creation timestamps from zip entry.
  *
@@ -44,6 +40,8 @@ void GetZipCfileTimestamps(const uint8_t *cf, struct timespec *mtim,
     *ctim = (struct timespec){0};
   for (p = ZIP_CFILE_EXTRA(cf), pe = p + ZIP_CFILE_EXTRASIZE(cf); p + 4 <= pe;
        p += ZIP_EXTRA_SIZE(p)) {
+    if (p + ZIP_EXTRA_SIZE(p) > pe)
+      break;
     if (ZIP_EXTRA_HEADERID(p) == kZipExtraNtfs &&
         ZIP_EXTRA_CONTENTSIZE(p) >= 4 + 4 + 8 &&
         ZIP_READ16(ZIP_EXTRA_CONTENT(p) + 4) == 1 &&
@@ -64,31 +62,41 @@ void GetZipCfileTimestamps(const uint8_t *cf, struct timespec *mtim,
   }
   for (p = ZIP_CFILE_EXTRA(cf), pe = p + ZIP_CFILE_EXTRASIZE(cf); p + 4 <= pe;
        p += ZIP_EXTRA_SIZE(p)) {
+    if (p + ZIP_EXTRA_SIZE(p) > pe)
+      break;
     if (ZIP_EXTRA_HEADERID(p) == kZipExtraExtendedTimestamp &&
-        ZIP_EXTRA_CONTENTSIZE(p) > 1 &&
-        ZIP_EXTRA_CONTENTSIZE(p) == 1 + 4 * pop(*ZIP_EXTRA_CONTENT(p) & 7)) {
-      if (mtim) {
-        if (*ZIP_EXTRA_CONTENT(p) & 1) {
-          mtim->tv_sec = (int32_t)ZIP_READ32(ZIP_EXTRA_CONTENT(p) + 1);
-        } else {
-          mtim->tv_sec = DosDateTimeToUnix(ZIP_CFILE_LASTMODIFIEDDATE(cf),
-                                           ZIP_CFILE_LASTMODIFIEDTIME(cf)) -
-                         gmtoff;
-        }
+        ZIP_EXTRA_CONTENTSIZE(p) >= 1) {
+      // the flags describe what's in the local file header. the central
+      // directory usually only has the first timestamp (i.e. mtime) even
+      // if flags are set for others, so we need to check what's present.
+      const uint8_t *q = ZIP_EXTRA_CONTENT(p);
+      const uint8_t *qe = q + ZIP_EXTRA_CONTENTSIZE(p);
+      int flags = *q++;
+      if ((flags & 1) && q + 4 <= qe) {
+        if (mtim)
+          mtim->tv_sec = (int32_t)ZIP_READ32(q);
+        q += 4;
+      } else if (mtim) {
+        mtim->tv_sec = DosDateTimeToUnix(ZIP_CFILE_LASTMODIFIEDDATE(cf),
+                                         ZIP_CFILE_LASTMODIFIEDTIME(cf)) -
+                       gmtoff;
       }
-      if (atim && (*ZIP_EXTRA_CONTENT(p) & 2)) {
-        atim->tv_sec = (int32_t)ZIP_READ32(ZIP_EXTRA_CONTENT(p) + 1 +
-                                           4 * (*ZIP_EXTRA_CONTENT(p) & 1));
+      if ((flags & 2) && q + 4 <= qe) {
+        if (atim)
+          atim->tv_sec = (int32_t)ZIP_READ32(q);
+        q += 4;
       }
-      if (ctim && (*ZIP_EXTRA_CONTENT(p) & 4)) {
-        ctim->tv_sec = (int32_t)ZIP_READ32(ZIP_EXTRA_CONTENT(p) + 1 +
-                                           4 * pop(*ZIP_EXTRA_CONTENT(p) & 3));
+      if ((flags & 4) && q + 4 <= qe) {
+        if (ctim)
+          ctim->tv_sec = (int32_t)ZIP_READ32(q);
       }
       return;
     }
   }
   for (p = ZIP_CFILE_EXTRA(cf), pe = p + ZIP_CFILE_EXTRASIZE(cf); p + 4 <= pe;
        p += ZIP_EXTRA_SIZE(p)) {
+    if (p + ZIP_EXTRA_SIZE(p) > pe)
+      break;
     if (ZIP_EXTRA_HEADERID(p) == kZipExtraUnix &&
         ZIP_EXTRA_CONTENTSIZE(p) >= 4 + 4) {
       if (atim)
