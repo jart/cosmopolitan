@@ -48,9 +48,8 @@ int sys_utimensat_old(int dirfd, const char *path, const struct timespec ts[2],
     return einval();
   }
 
-  // xnu has futimes(), but rhel5 only has utimes()
-  // on linux we'll try to get the path from procfs
-  if (IsLinux() && !path) {
+  // rhel5 only has utimes(), so try to get the path from procfs
+  if (!path) {
     char procpath[36];
     char *p = procpath;
     p = stpcpy(p, "/proc/");
@@ -76,14 +75,8 @@ int sys_utimensat_old(int dirfd, const char *path, const struct timespec ts[2],
   }
   struct stat st;
   if (ts && (ts[0].tv_nsec == UTIME_OMIT || ts[1].tv_nsec == UTIME_OMIT)) {
-    if (path) {
-      if (sys_fstatat(AT_FDCWD, path, &st, 0) == -1) {
-        return -1;
-      }
-    } else {
-      if (sys_fstat(dirfd, &st) == -1) {
-        return -1;
-      }
+    if (sys_fstatat(AT_FDCWD, path, &st, 0) == -1) {
+      return -1;
     }
   }
 
@@ -110,9 +103,5 @@ int sys_utimensat_old(int dirfd, const char *path, const struct timespec ts[2],
   }
 
   // apply the new timestamps
-  if (path) {
-    return sys_utimes(path, tv);
-  } else {
-    return sys_futimes(dirfd, tv);
-  }
+  return sys_utimes(path, tv);
 }

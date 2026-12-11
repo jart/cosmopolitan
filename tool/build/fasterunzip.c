@@ -192,7 +192,6 @@ void CopyTimestamps(const char *path, const uint8_t *cfile) {
     ts[0].tv_nsec = UTIME_OMIT;
   if (!ts[1].tv_sec && !ts[1].tv_nsec)
     ts[1].tv_nsec = UTIME_OMIT;
-  // TODO(jart): this flag doesn't work on xnu
   if (utimensat(AT_FDCWD, path, ts, AT_SYMLINK_NOFOLLOW))
     DieSys(path);
 }

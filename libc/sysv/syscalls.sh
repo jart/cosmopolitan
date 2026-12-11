@@ -507,7 +507,7 @@ scall	sys_bsdthread_register	0xfffffffff216efff	0xfff	globl hidden
 #scall	fmount			0xfffffffff220efff	0xfff	globl
 #scall	fs_snapshot		0xfffffffff2206fff	0xfff	globl
 #scall	fsctl			0xfffffffff20f2fff	0xfff	globl
-#scall	fsetattrlist		0xfffffffff20e5fff	0xfff	globl
+scall	sys_fsetattrlist	0xfffffffff20e5fff	0xfff	globl hidden
 #scall	fstat_extended		0xfffffffff2119fff	0xfff	globl
 #scall	fsync_nocancel		0xfffffffff2198fff	0xfff	globl
 #scall	getattrlist		0xfffffffff20dcfff	0xfff	globl
@@ -598,8 +598,8 @@ scall	sys_bsdthread_register	0xfffffffff216efff	0xfff	globl hidden
 #scall	sendmsg_nocancel	0xfffffffff2192fff	0xfff	globl
 #scall	sendmsg_x		0xfffffffff21e1fff	0xfff	globl
 #scall	sendto_nocancel		0xfffffffff219dfff	0xfff	globl
-#scall	setattrlist		0xfffffffff20ddfff	0xfff	globl
-#scall	setattrlistat		0xfffffffff220cfff	0xfff	globl
+scall	sys_setattrlist		0xfffffffff20ddfff	0xfff	globl hidden
+scall	sys_setattrlistat	0xfffffffff220cfff	0xfff	globl hidden # macOS 10.13+
 #scall	setprivexec		0xfffffffff2098fff	0xfff	globl
 #scall	setsgroups		0xfffffffff211ffff	0xfff	globl
 #scall	settid			0xfffffffff211dfff	0xfff	globl

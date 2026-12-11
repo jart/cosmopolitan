@@ -209,6 +209,7 @@ o//libc/calls/termios2host.o				\
 o//libc/calls/timespec_sleep.o				\
 o//libc/calls/uname.o					\
 o//libc/calls/utimensat-old.o				\
+o//libc/calls/utimensat-xnu.o				\
 o//libc/calls/utimes.o					\
 o//libc/calls/winexec.o					\
 o//libc/calls/writev.o: private				\

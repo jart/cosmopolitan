@@ -85,6 +85,62 @@ TEST(utimensat, test) {
   EXPECT_EQ(827727928, st.st_mtim.tv_sec);
 }
 
+TEST(utimensat, testNofollow) {
+  if (IsWindows())
+    return;  // symlinks might need privileges
+  if (IsLinux() && !__is_linux_2_6_23())
+    return;  // no flags on rhel5
+  struct stat st;
+  struct timespec file[2] = {{1655455857}, {827727928}};
+  struct timespec link[2] = {{1234567890, 111222333}, {987654321, 444555666}};
+  EXPECT_SYS(0, 0, touch("boop", 0644));
+  EXPECT_SYS(0, 0, symlink("boop", "link"));
+  EXPECT_SYS(0, 0, utimensat(AT_FDCWD, "link", file, 0));
+  EXPECT_SYS(0, 0, utimensat(AT_FDCWD, "link", link, AT_SYMLINK_NOFOLLOW));
+  EXPECT_SYS(0, 0, stat("boop", &st));
+  EXPECT_EQ(827727928, st.st_mtim.tv_sec);
+  EXPECT_SYS(0, 0, lstat("link", &st));
+  EXPECT_EQ(1234567890, st.st_atim.tv_sec);
+  EXPECT_EQ(987654321, st.st_mtim.tv_sec);
+  if (IsXnu()) {
+    EXPECT_EQ(111222333, st.st_atim.tv_nsec);
+    EXPECT_EQ(444555666, st.st_mtim.tv_nsec);
+  }
+  // works on dangling symlinks too
+  EXPECT_SYS(0, 0, unlink("boop"));
+  EXPECT_SYS(ENOENT, -1, utimensat(AT_FDCWD, "link", link, 0));
+  EXPECT_SYS(0, 0, utimensat(AT_FDCWD, "link", link, AT_SYMLINK_NOFOLLOW));
+}
+
+TEST(utimensat, testDirfd) {
+  if (IsLinux() && !__is_linux_2_6_23())
+    return;  // no dirfd on rhel5
+  struct stat st;
+  struct timespec ts[2] = {{1655455857}, {827727928}};
+  EXPECT_SYS(0, 0, mkdir("dir", 0755));
+  EXPECT_SYS(0, 0, touch("dir/boop", 0644));
+  EXPECT_SYS(0, 3, open("dir", O_RDONLY | O_DIRECTORY));
+  EXPECT_SYS(0, 0, utimensat(3, "boop", ts, 0));
+  // omit should only leave the one timestamp alone
+  ts[0].tv_sec = 1234567890;
+  ts[1].tv_nsec = UTIME_OMIT;
+  EXPECT_SYS(0, 0, utimensat(3, "boop", ts, 0));
+  EXPECT_SYS(0, 0, close(3));
+  EXPECT_SYS(0, 0, stat("dir/boop", &st));
+  EXPECT_EQ(1234567890, st.st_atim.tv_sec);
+  EXPECT_EQ(827727928, st.st_mtim.tv_sec);
+}
+
+TEST(utimensat, testBadNanos) {
+  if (IsWindows())
+    return;
+  if (IsLinux() && !__is_linux_2_6_23())
+    return;
+  struct timespec ts[2] = {{1655455857, 1000000000}, {827727928}};
+  EXPECT_SYS(0, 0, touch("boop", 0644));
+  EXPECT_SYS(EINVAL, -1, utimensat(AT_FDCWD, "boop", ts, 0));
+}
+
 TEST(futimens, test) {
   if (IsLinux() && !__is_linux_2_6_23()) {
     // TODO(jart): How does RHEL5 do futimes()?
