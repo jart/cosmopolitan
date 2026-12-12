@@ -254,7 +254,7 @@ server. You're welcome to join us! <https://discord.gg/FwAVVu7eJ4>
 | AMD            | K8             | 2003  |
 | Intel          | Core           | 2006  |
 | Linux          | 2.6.18         | 2007  |
-| Windows        | 8 [1]          | 2012  |
+| Windows        | 10<sup>[1]</sup> | 2015  |
 | Darwin (macOS) | 23.1.0+        | 2023  |
 | OpenBSD        | 7.3 or earlier | 2023  |
 | FreeBSD        | 13             | 2020  |
