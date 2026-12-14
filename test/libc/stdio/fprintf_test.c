@@ -16,16 +16,21 @@
 │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
+#include "libc/calls/calls.h"
 #include "libc/dce.h"
 #include "libc/errno.h"
 #include "libc/mem/gc.h"
 #include "libc/stdio/stdio.h"
+#include "libc/sysv/consts/ok.h"
 #include "libc/testlib/testlib.h"
 #include "libc/x/xasprintf.h"
 
 TEST(fprintf, testWriteError) {
   // Only Linux, NetBSD and FreeBSD are known to have /dev/full
   if (!IsLinux() && !IsNetbsd() && !IsFreebsd())
+    return;
+  // blink reports linux but may be running on a host that lacks it
+  if (access("/dev/full", W_OK))
     return;
   FILE *fp = fopen("/dev/full", "w");
   ASSERT_NE(fp, NULL);

@@ -32,15 +32,18 @@
  */
 int __zipos_close(int fd) {
   int rc;
+  struct ZiposHandle *h;
+  h = (struct ZiposHandle *)(intptr_t)__get_pib()->fds.p[fd].handle;
+  // wipe our table entry before giving the fd number back to the kernel,
+  // because as soon as sys_close() returns, a dup() or open() happening
+  // in another thread may receive this number and install its own entry
+  __releasefd(fd);
   if (!IsWindows()) {
     rc = sys_close(fd);
   } else {
     rc = 0;  // no system file descriptor needed on nt
   }
-  if (!__vforked) {
-    struct ZiposHandle *h;
-    h = (struct ZiposHandle *)(intptr_t)__get_pib()->fds.p[fd].handle;
+  if (!__vforked)
     __zipos_drop(h);
-  }
   return rc;
 }

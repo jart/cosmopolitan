@@ -67,8 +67,9 @@ static int close_impl(int fd) {
     case kFdReserved:
       return ebadf();
     case kFdZip:
+      // releases fd itself, before the kernel can hand out its number
       if (_weaken(__zipos_close))
-        rc = _weaken(__zipos_close)(fd);
+        return _weaken(__zipos_close)(fd);
       break;
 #if SupportsMetal()
     case kFdSerial:
