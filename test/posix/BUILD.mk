@@ -91,6 +91,9 @@ o/$(MODE)/test/posix/fcntl_lock_test.runs				\
 o/$(MODE)/test/posix/fcntl_eintr_test.runs:				\
 		private .PLEDGE = flock
 
+o/$(MODE)/test/posix/fma_test.o: private CFLAGS += -fno-builtin
+o/$(MODE)/test/posix/fmaf_test.o: private CFLAGS += -fno-builtin
+
 o/$(MODE)/test/posix/lowest_fd_test.runs:				\
 		private .UNVEIL = r:/dev/urandom
 
