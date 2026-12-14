@@ -100,6 +100,7 @@ textwindows static int sys_symlinkat_nt_impl2(const char *target, int newdirfd,
   }
 
   // create symbolic link
+  // TOODO(jart): this does nothing and returns true if dev mode isn't on
   if (!CreateSymbolicLink(m->linkpath, m->target, dwFlags))
     return __fix_enotdir(__winerr(), m->linkpath);
 

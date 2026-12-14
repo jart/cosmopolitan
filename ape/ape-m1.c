@@ -43,11 +43,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#define pagesz 16384
+static int pagesz;
 /* maximum path size that cosmo can take */
 #define PATHSIZE       (PATH_MAX < 1024 ? PATH_MAX : 1024)
 #define SYSLIB_MAGIC   ('s' | 'l' << 8 | 'i' << 16 | 'b' << 24)
-#define SYSLIB_VERSION 10 /* sync with libc/runtime/syslib.internal.h */
+#define SYSLIB_VERSION 11 /* sync with libc/runtime/syslib.internal.h */
 
 struct Syslib {
   int magic;
@@ -118,6 +118,11 @@ struct Syslib {
   long (*sysctl)(int *, u_int, void *, size_t *, void *, size_t);
   long (*sysctlbyname)(const char *, void *, size_t *, void *, size_t);
   long (*sysctlnametomib)(const char *, int *, size_t *);
+  /* v11 (2026-12-13) */
+  int (*pthread_key_create)(unsigned long *, void (*)(void *));
+  int (*pthread_key_delete)(unsigned long);
+  void *(*pthread_getspecific)(unsigned long);
+  int (*pthread_setspecific)(unsigned long, const void *);
 };
 
 #define ELFCLASS32                  1
@@ -1133,6 +1138,7 @@ int main(int argc, char **argv, char **envp) {
   M = (struct ApeLoader *)__builtin_alloca(n);
 
   /* expose apple libs */
+  pagesz = sysconf(_SC_PAGESIZE);
   M->lib.magic = SYSLIB_MAGIC;
   M->lib.version = SYSLIB_VERSION;
   M->lib.fork = sys_fork;
@@ -1191,6 +1197,10 @@ int main(int argc, char **argv, char **envp) {
   M->lib.sysctl = sys_sysctl;
   M->lib.sysctlbyname = sys_sysctlbyname;
   M->lib.sysctlnametomib = sys_sysctlnametomib;
+  M->lib.pthread_key_create = pthread_key_create;
+  M->lib.pthread_key_delete = pthread_key_delete;
+  M->lib.pthread_getspecific = pthread_getspecific;
+  M->lib.pthread_setspecific = pthread_setspecific;
 
   /* getenv("_") is close enough to at_execfn */
   execfn = 0;

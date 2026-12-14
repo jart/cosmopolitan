@@ -49,9 +49,11 @@ __static_yoink("nsync_mu_trylock");
 
 static errno_t pthread_mutex_lock_normal_success(pthread_mutex_t *mutex,
                                                  uint64_t word) {
-  if (IsModeDbg() || MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK) {
-    __deadlock_track(mutex, MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK);
-    __deadlock_record(mutex, MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK);
+  if (!IsTiny()) {
+    if (IsModeDbg() || MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK) {
+      __deadlock_track(mutex, MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK);
+      __deadlock_record(mutex, MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK);
+    }
   }
   return 0;
 }
@@ -203,36 +205,42 @@ dontinline static errno_t pthread_mutex_clocklock_impl(
 #endif
   }
 
-  // check if normal mutex is already owned by calling thread
-  if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK ||
-      (IsModeDbg() && MUTEX_TYPE(word) == PTHREAD_MUTEX_DEFAULT)) {
-    if (__deadlock_tracked(mutex) == 1) {
-      if (IsModeDbg() && MUTEX_TYPE(word) != PTHREAD_MUTEX_ERRORCHECK) {
-        npassert(!"error: attempted to lock non-recursive mutex that's already "
-                  "held by the calling thread\n");
+  if (IsTiny() && MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK)
+    return EINVAL;
+
+  if (!IsTiny()) {
+    // check if normal mutex is already owned by calling thread
+    if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK ||
+        (IsModeDbg() && MUTEX_TYPE(word) == PTHREAD_MUTEX_DEFAULT)) {
+      if (__deadlock_tracked(mutex) == 1) {
+        if (IsModeDbg() && MUTEX_TYPE(word) != PTHREAD_MUTEX_ERRORCHECK) {
+          npassert(
+              !"error: attempted to lock non-recursive mutex that's already "
+               "held by the calling thread\n");
+        }
+        return EDEADLK;
       }
-      return EDEADLK;
     }
   }
 
-  // check if locking will create cycle in lock graph
-  if (IsModeDbg() || MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK)
-    if (__deadlock_check(mutex, MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK))
-      return EDEADLK;
+  if (!IsTiny()) {
+    // check if locking will create cycle in lock graph
+    if (IsModeDbg() || MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK)
+      if (__deadlock_check(mutex, MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK))
+        return EDEADLK;
+  }
 
 #if PTHREAD_USE_NSYNC
   // use superior mutexes if possible
+  // this must use the same algorithm as pthread_mutex_lock() and
+  // pthread_mutex_unlock(), otherwise the lock won't be exclusive
   if (MUTEX_PSHARED(word) == PTHREAD_PROCESS_PRIVATE) {
-    // on apple silicon we should just put our faith in ulock
-    // otherwise *nsync gets struck down by the eye of sauron
-    if (!IsXnuSilicon()) {
-      errno_t err =
-          nsync_mu_clocklock((nsync_mu *)mutex->_nsync, clock,
-                             abstime ? *abstime : nsync_time_no_deadline);
-      if (err)
-        return err;  // ETIMEDOUT
-      return pthread_mutex_lock_normal_success(mutex, word);
-    }
+    errno_t err =
+        nsync_mu_clocklock((nsync_mu *)mutex->_nsync, clock,
+                           abstime ? *abstime : nsync_time_no_deadline);
+    if (err)
+      return err;  // ETIMEDOUT
+    return pthread_mutex_lock_normal_success(mutex, word);
   }
 #endif
 

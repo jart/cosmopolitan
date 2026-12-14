@@ -1405,9 +1405,10 @@ static int LuaUnixGetname(lua_State *L, const char *name,
                           int func(int, struct sockaddr *, uint32_t *)) {
   int olderr;
   uint32_t addrsize;
-  struct sockaddr_storage ss = {0};
+  struct sockaddr_storage ss;
   olderr = errno;
   addrsize = sizeof(ss) - 1;
+  memset(&ss, 0, sizeof(ss));
   if (!func(luaL_checkinteger(L, 1), (struct sockaddr *)&ss, &addrsize)) {
     return PushSockaddr(L, &ss);
   } else {

@@ -20,10 +20,12 @@
 #include "libc/calls/struct/sigaction.h"
 #include "libc/calls/struct/siginfo.h"
 #include "libc/calls/struct/sigset.h"
+#include "libc/calls/struct/utsname.h"
 #include "libc/calls/ucontext.h"
 #include "libc/dce.h"
 #include "libc/runtime/runtime.h"
 #include "libc/runtime/sysconf.h"
+#include "libc/str/str.h"
 #include "libc/sysv/consts/auxv.h"
 #include "libc/sysv/consts/map.h"
 #include "libc/sysv/consts/o.h"
@@ -61,6 +63,12 @@ void OnSig(int sig, siginfo_t *si, void *arg) {
 #endif /* __x86_64__ */
 }
 
+// blink can't always tell sigbus apart from sigsegv, e.g. on macos
+static bool IsBlink(void) {
+  struct utsname u;
+  return !uname(&u) && strstr(u.release, "blink");
+}
+
 TEST(sigbus, test) {
 
   if (IsWindows()) {
@@ -89,25 +97,31 @@ TEST(sigbus, test) {
   // listen for sigbus
   struct sigaction sa;
   struct sigaction oldsa;
+  struct sigaction oldsegv;
   sa.sa_flags = SA_SIGINFO;
   sa.sa_sigaction = OnSig;
   sigemptyset(&sa.sa_mask);
   sigaction(SIGBUS, &sa, &oldsa);
+  sigaction(SIGSEGV, &sa, &oldsegv);
 
   // memory reads past file eof on subsequent pages cause page fault to sigbus
   volatile char x = map[pagesz];
   (void)x;
 
   // verify the signal was raised
-  EXPECT_EQ(SIGBUS, gotsig);
-  if (IsXnuSilicon()) {
+  if (IsBlink() && gotsig == SIGSEGV) {
+    // close enough
+  } else if (IsXnuSilicon()) {
+    EXPECT_EQ(SIGBUS, gotsig);
     // TODO: Why does it say it's an alignment error?
     EXPECT_EQ(BUS_ADRALN, gotcode);
   } else {
+    EXPECT_EQ(SIGBUS, gotsig);
     EXPECT_EQ(BUS_ADRERR, gotcode);
   }
 
   // clean up
   sigaction(SIGBUS, &oldsa, 0);
+  sigaction(SIGSEGV, &oldsegv, 0);
   munmap(map, pagesz * 2);
 }

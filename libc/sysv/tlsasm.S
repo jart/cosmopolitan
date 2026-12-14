@@ -19,6 +19,8 @@
 #include "libc/dce.h"
 #include "libc/macros.h"
 
+#ifdef __x86_64__
+
 //	define __get_tls() impl for each kind of assembly opcode
 //	that -mno-tls-direct-seg-refs can generate. you must use
 //	-mno-red-zone too. see tool/build/fixupobj.c which fixes
@@ -27,7 +29,9 @@
 	.macro	define_tls_getter name:req reg64:req reg32:req section:req
 	.section \section,"ax",@progbits
 	.align	16
-\name:	mov	__hostos(%rip),%\reg32
+\name:	testb	$1,__tls_foreign(%rip)
+	jnz	2f
+	mov	__hostos(%rip),%\reg32
 	test	$_HOSTWINDOWS|_HOSTXNU,%\reg32
 	jnz	1f
 	mov	%fs:0x30,%\reg64 // Linux, FreeBSD, OpenBSD, NetBSD
@@ -38,6 +42,21 @@
 	ret
 1:	mov	__tls_index(%rip),%\reg32	// Windows
 	mov	%gs:0x1480(,%\reg64,8),%\reg64	// Hooray!
+	ret
+//	cosmo_dlopen() gave %fs to the system libc. threads made by our
+//	clone() still have their tib in %fs (with self pointers at 0x00
+//	and 0x30), otherwise our tib is in a __thread slot of the helper
+2:	mov	%fs:0x30,%\reg64
+	cmp	%fs:0,%\reg64
+	je	3f
+	movslq	__tls_index(%rip),%\reg64
+	mov	%fs:(%\reg64),%\reg64
+	test	%\reg64,%\reg64
+	jz	4f
+3:	ret
+4:	sub	$8,%rsp				// thread made by foreign code
+	call	__get_tls_slow
+	pop	%\reg64
 	ret
 	.endfn	\name,globl
 	.endm
@@ -61,7 +80,9 @@
 	.macro	define_tls_adder name:req reg64:req tmp64:req tmp32:req
 	.section .privileged.\name,"ax",@progbits
 	.align	16
-\name:	testb	$_HOSTWINDOWS|_HOSTXNU,__hostos(%rip)
+\name:	testb	$1,__tls_foreign(%rip)
+	jnz	2f
+	testb	$_HOSTWINDOWS|_HOSTXNU,__hostos(%rip)
 	jnz	1f
 	add	%fs:0x30,%\reg64 // Linux, FreeBSD, OpenBSD, NetBSD
 	ret
@@ -72,6 +93,11 @@
 1:	push	%\tmp64
 	mov	__tls_index(%rip),%\tmp32	// Windows
 	add	%gs:0x1480(,%\tmp64,8),%\reg64	// Hooray!
+	pop	%\tmp64
+	ret
+2:	push	%\tmp64			// foreign libc owns %fs
+	call	__get_tls_\tmp64
+	add	%\tmp64,%\reg64
 	pop	%\tmp64
 	ret
 	.endfn	\name,globl
@@ -92,3 +118,282 @@
 	define_tls_adder __add_tls_r13 r13 rax eax
 	define_tls_adder __add_tls_r14 r14 rax eax
 	define_tls_adder __add_tls_r15 r15 rax eax
+
+//	calls __tls_foreign_slow() preserving all registers and flags
+//	which is defined by libc/dlopen/dlopen.c the only thing that can
+//	ever set __tls_foreign. the result is stored to the caller's frame
+//	at 8(%rsp) i.e. right above the return address
+	.weak	__tls_foreign_slow
+	.privileged
+	.balign	16
+__get_tls_slow:
+	push	%rbp
+	mov	%rsp,%rbp
+	push	%rax
+	push	%rcx
+	push	%rdx
+	push	%rsi
+	push	%rdi
+	push	%r8
+	push	%r9
+	push	%r10
+	push	%r11
+	pushf
+	sub	$256,%rsp
+	and	$-16,%rsp
+	movdqu	%xmm0,0x00(%rsp)
+	movdqu	%xmm1,0x10(%rsp)
+	movdqu	%xmm2,0x20(%rsp)
+	movdqu	%xmm3,0x30(%rsp)
+	movdqu	%xmm4,0x40(%rsp)
+	movdqu	%xmm5,0x50(%rsp)
+	movdqu	%xmm6,0x60(%rsp)
+	movdqu	%xmm7,0x70(%rsp)
+	movdqu	%xmm8,0x80(%rsp)
+	movdqu	%xmm9,0x90(%rsp)
+	movdqu	%xmm10,0xa0(%rsp)
+	movdqu	%xmm11,0xb0(%rsp)
+	movdqu	%xmm12,0xc0(%rsp)
+	movdqu	%xmm13,0xd0(%rsp)
+	movdqu	%xmm14,0xe0(%rsp)
+	movdqu	%xmm15,0xf0(%rsp)
+	call	__tls_foreign_slow
+	mov	%rax,16(%rbp)
+	movdqu	0x00(%rsp),%xmm0
+	movdqu	0x10(%rsp),%xmm1
+	movdqu	0x20(%rsp),%xmm2
+	movdqu	0x30(%rsp),%xmm3
+	movdqu	0x40(%rsp),%xmm4
+	movdqu	0x50(%rsp),%xmm5
+	movdqu	0x60(%rsp),%xmm6
+	movdqu	0x70(%rsp),%xmm7
+	movdqu	0x80(%rsp),%xmm8
+	movdqu	0x90(%rsp),%xmm9
+	movdqu	0xa0(%rsp),%xmm10
+	movdqu	0xb0(%rsp),%xmm11
+	movdqu	0xc0(%rsp),%xmm12
+	movdqu	0xd0(%rsp),%xmm13
+	movdqu	0xe0(%rsp),%xmm14
+	movdqu	0xf0(%rsp),%xmm15
+	lea	-80(%rbp),%rsp
+	popf
+	pop	%r11
+	pop	%r10
+	pop	%r9
+	pop	%r8
+	pop	%rdi
+	pop	%rsi
+	pop	%rdx
+	pop	%rcx
+	pop	%rax
+	pop	%rbp
+	ret
+	.endfn	__get_tls_slow
+
+#elif defined(__aarch64__)
+
+//	define tpidr_el0 replacement for each register xN which
+//	tool/build/tlscc rewrites `mrs xN, tpidr_el0` into a call to, and
+//	which __get_tls() and errno call. these functions return the cosmo
+//	thread pointer (i.e. the CosmoTib address plus 1024) and must not
+//	clobber any registers, flags included, other than the one returned.
+//
+//	normally x28 is our thread pointer. once cosmo_dlopen() loads the
+//	system's libc, foreign code may call into cosmo code with x28 being
+//	garbage, so __tls_foreign gets set, and the thread pointer becomes
+//
+//	  - [tpidr_el0+__tls_index] on linux/bsd, where __tls_index is the
+//	    offset of a __thread variable in the dlopen helper executable
+//	    (unless tpidr_el0 equals x28, i.e. thread was made by our clone)
+//
+//	  - [tpidrro_el0+__tls_index] on apple, where __tls_index is the
+//	    pthread key from __syslib times eight
+//
+//	if that slot is null, then the thread was created by foreign code,
+//	so __tls_foreign_slow() is called to allocate a tib for it.
+
+	.macro	define_tls_getter n:req t:req
+	.privileged
+	.balign	16
+__get_tls_x\n:
+	adrp	x\n,__tls_foreign
+	add	x\n,x\n,:lo12:__tls_foreign
+	ldarb	w\n,[x\n]
+	cbnz	w\n,1f
+	mov	x\n,x28
+	ret
+1:	tbz	w\n,1,3f			// TLS_FOREIGN_SLOT
+	tbnz	w\n,0,__get_tls_slow_x\n	// TLS_FOREIGN_TSDCALL
+	str	x\t,[sp,-16]!			// TLS_FOREIGN_TSD
+	mrs	x\n,tpidrro_el0
+	and	x\n,x\n,#-8
+	adrp	x\t,__tls_index
+	ldrsw	x\t,[x\t,:lo12:__tls_index]
+	ldr	x\n,[x\n,x\t]
+	ldr	x\t,[sp],16
+	cbz	x\n,__get_tls_slow_x\n
+	ret
+3:	b	__get_tls_slot_x\n
+	.endfn	__get_tls_x\n,globl
+
+//	the old fixupobj turns every `mrs xN,tpidr_el0` into `mov xN,x28`
+//	so this code goes in a section the new fixupobj knows not to touch
+	.section .privileged.tpidr,"ax",%progbits
+	.balign	16
+__get_tls_slot_x\n:
+	str	x\t,[sp,-16]!
+	mrs	x\n,tpidr_el0
+	eor	x\t,x\n,x28
+	cbnz	x\t,2f
+//	tpidr_el0 equals x28 so this might be a thread from our clone()
+//	but make sure x28 isn't a coincidence by checking tib_self2
+	sub	x\t,x\n,#1024
+	ldr	x\n,[x\t,#0x30]
+	eor	x\n,x\n,x\t
+	cbnz	x\n,2f
+	mov	x\n,x28
+	ldr	x\t,[sp],16
+	ret
+2:	mrs	x\n,tpidr_el0
+	adrp	x\t,__tls_index
+	ldrsw	x\t,[x\t,:lo12:__tls_index]
+	ldr	x\n,[x\n,x\t]
+	ldr	x\t,[sp],16
+	cbz	x\n,3f
+	ret
+3:	b	__get_tls_slow_x\n
+	.endfn	__get_tls_slot_x\n
+
+	.privileged
+__get_tls_slow_x\n:
+	stp	x29,x30,[sp,-32]!
+	mov	x29,sp
+	bl	__get_tls_slow
+	ldr	x\n,[sp,16]
+	ldp	x29,x30,[sp],32
+	ret
+	.endfn	__get_tls_slow_x\n
+	.endm
+
+	define_tls_getter 0 1
+	define_tls_getter 1 0
+	define_tls_getter 2 0
+	define_tls_getter 3 0
+	define_tls_getter 4 0
+	define_tls_getter 5 0
+	define_tls_getter 6 0
+	define_tls_getter 7 0
+	define_tls_getter 8 0
+	define_tls_getter 9 0
+	define_tls_getter 10 0
+	define_tls_getter 11 0
+	define_tls_getter 12 0
+	define_tls_getter 13 0
+	define_tls_getter 14 0
+	define_tls_getter 15 0
+	define_tls_getter 16 0
+	define_tls_getter 17 0
+	define_tls_getter 18 0
+	define_tls_getter 19 0
+	define_tls_getter 20 0
+	define_tls_getter 21 0
+	define_tls_getter 22 0
+	define_tls_getter 23 0
+	define_tls_getter 24 0
+	define_tls_getter 25 0
+	define_tls_getter 26 0
+	define_tls_getter 27 0
+	define_tls_getter 28 0
+	define_tls_getter 29 0
+
+//	calls __tls_foreign_slow() preserving all registers and flags
+//	which is defined by libc/dlopen/dlopen.c the only thing that can
+//	ever set __tls_foreign on aarch64
+	.weak	__tls_foreign_slow
+//	the result is stored to the caller's frame at 16(sp)
+	.privileged
+	.balign	16
+__get_tls_slow:
+	sub	sp,sp,#560
+	stp	x29,x30,[sp]
+	mov	x29,sp
+	stp	x0,x1,[sp,16]
+	stp	x2,x3,[sp,32]
+	stp	x4,x5,[sp,48]
+	stp	x6,x7,[sp,64]
+	stp	x8,x9,[sp,80]
+	stp	x10,x11,[sp,96]
+	stp	x12,x13,[sp,112]
+	stp	x14,x15,[sp,128]
+	stp	x16,x17,[sp,144]
+	mrs	x0,nzcv
+	mrs	x1,fpsr
+	stp	x0,x1,[sp,160]
+	stp	q0,q1,[sp,176]
+	stp	q2,q3,[sp,208]
+	stp	q4,q5,[sp,240]
+	stp	q6,q7,[sp,272]
+	stp	q16,q17,[sp,304]
+	stp	q18,q19,[sp,336]
+	stp	q20,q21,[sp,368]
+	stp	q22,q23,[sp,400]
+	stp	q24,q25,[sp,432]
+	stp	q26,q27,[sp,464]
+	stp	q28,q29,[sp,496]
+	stp	q30,q31,[sp,528]
+	bl	__tls_foreign_slow
+	str	x0,[sp,560+16]
+	ldp	q30,q31,[sp,528]
+	ldp	q28,q29,[sp,496]
+	ldp	q26,q27,[sp,464]
+	ldp	q24,q25,[sp,432]
+	ldp	q22,q23,[sp,400]
+	ldp	q20,q21,[sp,368]
+	ldp	q18,q19,[sp,336]
+	ldp	q16,q17,[sp,304]
+	ldp	q6,q7,[sp,272]
+	ldp	q4,q5,[sp,240]
+	ldp	q2,q3,[sp,208]
+	ldp	q0,q1,[sp,176]
+	ldp	x0,x1,[sp,160]
+	msr	nzcv,x0
+	msr	fpsr,x1
+	ldp	x16,x17,[sp,144]
+	ldp	x14,x15,[sp,128]
+	ldp	x12,x13,[sp,112]
+	ldp	x10,x11,[sp,96]
+	ldp	x8,x9,[sp,80]
+	ldp	x6,x7,[sp,64]
+	ldp	x4,x5,[sp,48]
+	ldp	x2,x3,[sp,32]
+	ldp	x0,x1,[sp,16]
+	ldp	x29,x30,[sp]
+	add	sp,sp,#560
+	ret
+	.endfn	__get_tls_slow
+
+//	returns tpidr_el0, so cosmo_dlopen() can check fixupobj spared it
+	.section .privileged.tpidr,"ax",%progbits
+	.balign	16
+__tls_read_tpidr:
+	mrs	x0,tpidr_el0
+	ret
+	.endfn	__tls_read_tpidr,globl,hidden
+
+//	sets tpidr_el0, so threads made by our clone() have it equal x28
+	.section .privileged.tpidr,"ax",%progbits
+	.balign	16
+__tls_write_tpidr:
+	msr	tpidr_el0,x0
+	ret
+	.endfn	__tls_write_tpidr,globl,hidden
+
+//	returns tpidrro_el0
+	.privileged
+	.balign	16
+__tls_read_tpidrro:
+	mrs	x0,tpidrro_el0
+	ret
+	.endfn	__tls_read_tpidrro,globl,hidden
+
+#endif /* __x86_64__ */

@@ -24,6 +24,7 @@ LIBC_DLOPEN_A_DIRECTDEPS =						\
 	LIBC_CALLS							\
 	LIBC_ELF							\
 	LIBC_INTRIN							\
+	LIBC_MEM							\
 	LIBC_NEXGEN32E							\
 	LIBC_NT_KERNEL32						\
 	LIBC_PROC							\
@@ -31,6 +32,7 @@ LIBC_DLOPEN_A_DIRECTDEPS =						\
 	LIBC_SYSV							\
 	LIBC_SYSV_CALLS							\
 	LIBC_STR							\
+	LIBC_THREAD							\
 	THIRD_PARTY_COMPILER_RT
 
 LIBC_DLOPEN_A_DEPS :=							\

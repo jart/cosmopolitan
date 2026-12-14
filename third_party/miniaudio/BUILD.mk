@@ -41,10 +41,16 @@ $(THIRD_PARTY_MINIAUDIO_A).pkg:					\
 		$(THIRD_PARTY_MINIAUDIO_A_OBJS)			\
 		$(foreach x,$(THIRD_PARTY_MINIAUDIO_A_DIRECTDEPS),$($(x)_A).pkg)
 
+ifneq ($(MODE),dbg)
+ifneq ($(MODE),x86_64-dbg)
+ifneq ($(MODE),aarch64-dbg)
 $(THIRD_PARTY_MINIAUDIO_A_OBJS): private			\
 		CFLAGS +=					\
 			-ffunction-sections			\
 			-fdata-sections
+endif
+endif
+endif
 
 THIRD_PARTY_MINIAUDIO_LIBS = $(foreach x,$(THIRD_PARTY_MINIAUDIO_ARTIFACTS),$($(x)))
 THIRD_PARTY_MINIAUDIO_SRCS = $(foreach x,$(THIRD_PARTY_MINIAUDIO_ARTIFACTS),$($(x)_SRCS))

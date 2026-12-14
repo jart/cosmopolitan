@@ -1,7 +1,7 @@
 /*-*- mode:unix-assembly; indent-tabs-mode:t; tab-width:8; coding:utf-8     -*-│
 │ vi: set noet ft=asm ts=8 sw=8 fenc=utf-8 nofixeol                        :vi │
 ╞══════════════════════════════════════════════════════════════════════════════╡
-│ Copyright 2020 Justine Alexandra Roberts Tunney                              │
+│ Copyright 2020 Justin Alexander Roberts Tunney                               │
 │                                                                              │
 │ Permission to use, copy, modify, and/or distribute this software for         │
 │ any purpose with or without fee is hereby granted, provided that the         │
@@ -137,7 +137,7 @@ ape_mz:
 //	jo	0x4a
 #else
 //	Avoid virus scanner reputation damage when targeting System Five.
-	.asciz	"jartsr='\n"		// Justine Alexandra Roberts Tunney
+	.asciz	"jartsr='\n"		// Justin Alexander Roberts Tunney
 //	push	$0x61
 //	jb	0x78
 //	jae	0x78
@@ -1869,7 +1869,7 @@ __bss_end:
 	.section .notice,"aR",@progbits
 	.asciz	"\n\n\
 Cosmopolitan\n\
-Copyright 2025 Justine Alexandra Roberts Tunney\n\
+Copyright 2026 Justin Alexander Roberts Tunney\n\
 \n\
 Permission to use, copy, modify, and/or distribute this software for\n\
 any purpose with or without fee is hereby granted, provided that the\n\

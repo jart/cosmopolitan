@@ -32,6 +32,7 @@
 #include "libc/nt/enum/io.h"
 #include "libc/nt/files.h"
 #include "libc/nt/struct/byhandlefileinformation.h"
+#include "libc/nt/struct/filebasicinfo.h"
 #include "libc/str/str.h"
 #include "libc/sysv/consts/s.h"
 #include "libc/sysv/errfuns.h"
@@ -113,9 +114,19 @@ textwindows int sys_fstat_nt_handle(int64_t handle, const char16_t *path,
     st.st_atim = FileTimeToTimeSpec(wst.ftLastAccessFileTime);
     st.st_mtim = FileTimeToTimeSpec(wst.ftLastWriteFileTime);
     st.st_birthtim = FileTimeToTimeSpec(wst.ftCreationFileTime);
-    // compute time of last status change
-    if (timespec_cmp(st.st_atim, st.st_mtim) > 0) {
-      st.st_ctim = st.st_atim;
+    // get time of last status change
+    //
+    // ntfs tracks this for us. it changes when the file's content or
+    // metadata changes, but not when the file is merely read, which is
+    // what the last access time does. programs like git rely on ctime
+    // to know if a file may have changed. so if we were to derive it
+    // from atime, then `git status` would rehash the whole repository
+    // each time it's run, since reading files would change their ctime
+    struct NtFileBasicInfo fbi;
+    if (GetFileInformationByHandleEx(handle, kNtFileBasicInfo, &fbi,
+                                     sizeof(fbi)) &&
+        fbi.ChangeTime > 0) {
+      st.st_ctim = WindowsTimeToTimeSpec(fbi.ChangeTime);
     } else {
       st.st_ctim = st.st_mtim;
     }

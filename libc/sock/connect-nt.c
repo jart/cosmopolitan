@@ -32,6 +32,7 @@
 #include "libc/sock/internal.h"
 #include "libc/sock/struct/sockaddr.h"
 #include "libc/sock/syscall_fd.internal.h"
+#include "libc/str/str.h"
 #include "libc/sysv/consts/af.h"
 #include "libc/sysv/consts/fio.h"
 #include "libc/sysv/consts/o.h"
@@ -65,7 +66,9 @@ textwindows static int sys_connect_nt_impl(struct Fd *f, const void *addr,
 
   // winsock requires bind() be called beforehand
   if (!f->isbound) {
-    struct sockaddr_storage ss = {0};
+    // don't use `= {0}` since gcc15+ only zeroes a union's first member
+    struct sockaddr_storage ss;
+    bzero(&ss, sizeof(ss));
     ss.ss_family = ((struct sockaddr *)addr)->sa_family;
     if (sys_bind_nt(f, &ss, sizeof(ss)) == -1)
       return -1;

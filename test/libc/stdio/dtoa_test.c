@@ -38,9 +38,11 @@
 
 #define DUB(i) (union Dub){i}.x
 
-#define DUBBLE(a, b, c, d, e)             \
-  {                                       \
-    { 0x##e, 0x##d, 0x##c, 0x##b, 0x##a } \
+#define DUBBLE(a, b, c, d, e)           \
+  {                                     \
+    {                                   \
+      0x##e, 0x##d, 0x##c, 0x##b, 0x##a \
+    }                                   \
   }
 
 char buf[128];
@@ -147,9 +149,6 @@ static const struct {
 };
 
 TEST(printf, longdouble) {
-  if (IsGenuineBlink()) {
-    return;  // TODO(jart): long double precision in blink
-  }
   int i;
   for (i = 0; i < ARRAYLEN(Vx); ++i) {
     ++g_testlib_ran;

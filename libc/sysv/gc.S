@@ -37,11 +37,7 @@ __gc:	beg
 
 #ifdef __x86_64__
 
-#if SupportsXnu() || SupportsWindows()
-	call	__get_tls_rcx
-#else
-	mov	%fs:0x30,%rcx
-#endif
+	call	__get_tls_rcx			// tls::tib_self
 	mov	0x48(%rcx),%rcx			// tls::garbages
 	decl	(%rcx)				// --g->i
 	mov	(%rcx),%r8d			// r8 = g->i
@@ -70,7 +66,8 @@ __gc:	beg
 
 //	if this code fails
 //	check if CosmoTib's size changed
-	sub	x8,x28,#1024			// __get_tls()
+	bl	__get_tls_x8			// clobbers x30 which is
+	sub	x8,x8,#1024			// reloaded from g->p[i].ret
 	ldr	x9,[x8,0x48]			// tib::garbages
 	ldr	x10,[x9]			// g->i
 	ldr	x8,[x9,8]			// g->p

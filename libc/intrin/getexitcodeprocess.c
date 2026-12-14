@@ -32,6 +32,6 @@ textwindows int32_t GetExitCodeProcess(int64_t hProcess, uint32_t *lpExitCode) {
   rc = __imp_GetExitCodeProcess(hProcess, lpExitCode);
   if (!rc)
     __winerr();
-  NTTRACE("GetExitCodeProcess(%ld, [%u]) → %u% m", hProcess, *lpExitCode, rc);
+  NTTRACE("GetExitCodeProcess(%ld, [%#x]) → %u% m", hProcess, *lpExitCode, rc);
   return rc;
 }

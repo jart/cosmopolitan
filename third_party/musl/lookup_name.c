@@ -26,22 +26,35 @@
 │                                                                              │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/calls/calls.h"
+#include "libc/calls/struct/timespec.h"
 #include "libc/calls/sysdir.internal.h"
 #include "libc/calls/weirdtypes.h"
+#include "libc/ctype.h"
+#include "libc/dce.h"
 #include "libc/errno.h"
 #include "libc/mem/alg.h"
 #include "libc/runtime/stack.h"
+#include "libc/sock/ifaddrs.h"
 #include "libc/sock/in.h"
+#include "libc/sock/sock.h"
+#include "libc/sock/struct/ip_mreq.h"
+#include "libc/sock/struct/pollfd.h"
+#include "libc/sock/struct/sockaddr.h"
 #include "libc/stdio/internal.h"
 #include "libc/str/str.h"
 #include "libc/sysv/consts/af.h"
+#include "libc/sysv/consts/clock.h"
+#include "libc/sysv/consts/iff.h"
+#include "libc/sysv/consts/ip.h"
 #include "libc/sysv/consts/ipproto.h"
+#include "libc/sysv/consts/msg.h"
+#include "libc/sysv/consts/poll.h"
+#include "libc/sysv/consts/so.h"
 #include "libc/sysv/consts/sock.h"
+#include "libc/sysv/consts/sol.h"
+#include "libc/thread/thread.h"
 #include "third_party/musl/lookup.internal.h"
 #include "third_party/musl/netdb.h"
-#include "libc/ctype.h"
-#include "libc/intrin/kprintf.h"
-#include "libc/dce.h"
 #include "third_party/musl/resolv.internal.h"
 __static_yoink("musl_libc_notice");
 
@@ -302,6 +315,300 @@ static int name_from_dns_search(struct address buf[static MAXADDRS], char canon[
 	return name_from_dns(buf, canon, name, family, &conf);
 }
 
+/*
+ * Multicast DNS (RFC 6762) resolver for names in the .local domain.
+ *
+ * [jart] Musl has no mDNS support, so names like "foo.local" would
+ * otherwise go to the unicast DNS server, which can't answer them.
+ *
+ * We try to bind UDP port 5353 (shared via SO_REUSEADDR/SO_REUSEPORT
+ * with mDNSResponder/Avahi/systemd-resolved) and join the 224.0.0.251
+ * group, since some responders (e.g. systemd-resolved) ignore queries
+ * that don't originate from port 5353 and only answer via multicast.
+ * If that's not possible (e.g. Windows) we fall back to the one-shot
+ * "legacy unicast" style query from an ephemeral port (RFC 6762 §6.7)
+ * which responders like mDNSResponder and Avahi answer directly.
+ */
+
+#define MDNS_PORT 5353
+#define MDNS_GROUP 0xe00000fb /* 224.0.0.251 */
+#define MDNS_TIMEOUT_MS 1000
+#define MDNS_LINGER_MS 50
+#define MDNS_MAXIFS 16
+
+static int is_mdns_name(const char *name)
+{
+	size_t l = strlen(name);
+	if (l && name[l-1] == '.') l--;
+	return l > 6 && !strncasecmp(name + l - 6, ".local", 6);
+}
+
+static unsigned long mdns_mtime(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) < 0 && errno == ENOSYS)
+		clock_gettime(CLOCK_REALTIME, &ts);
+	return (unsigned long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static int mdns_mkquery(unsigned char *q, int qsize, const char *name, int family, int shared)
+{
+	int ql = -1, qd = 0, i;
+	const struct { int af; int rr; } afrr[2] = {
+		{ .af = AF_INET6, .rr = RR_A },
+		{ .af = AF_INET, .rr = RR_AAAA },
+	};
+	for (i=0; i<2; i++) {
+		if (family == afrr[i].af) continue;
+		if (!qd) {
+			ql = __res_mkquery(0, name, 1, afrr[i].rr,
+				0, 0, 0, q, qsize);
+			if (ql == -1) return -1;
+		} else {
+			/* Append second question, pointing to first name */
+			if (ql + 6 > qsize) return -1;
+			q[ql++] = 0xc0;
+			q[ql++] = 12;
+			q[ql++] = afrr[i].rr >> 8;
+			q[ql++] = afrr[i].rr;
+			q[ql++] = 0;
+			q[ql++] = 1;
+		}
+		qd++;
+	}
+	/* mDNS queries have no flags; multicast queries use ID zero */
+	q[2] = q[3] = 0;
+	q[4] = 0;
+	q[5] = qd;
+	if (shared) q[0] = q[1] = 0;
+	return ql;
+}
+
+static int mdns_name_eq(const char *rname, const char *name)
+{
+	size_t l = strlen(name);
+	if (l && name[l-1] == '.') l--;
+	return !strncasecmp(rname, name, l) && !rname[l];
+}
+
+static int mdns_parse(const unsigned char *r, int rlen, const char *name, int family, struct address buf[static MAXADDRS], int cnt)
+{
+	const unsigned char *p = r + 12, *e = r + rlen;
+	int qd, rrs, n, type, class, len, af, i;
+	char tmp[256];
+
+	if (rlen < 12) return cnt;
+	if (!(r[2] & 0x80) || (r[2] & 0x78)) return cnt; /* QR, OPCODE=0 */
+	qd = r[4]*256 + r[5];
+	rrs = r[6]*256 + r[7] + r[8]*256 + r[9] + r[10]*256 + r[11];
+	while (qd--) {
+		if ((n = __dn_expand(r, e, p, tmp, sizeof tmp)) < 0) return cnt;
+		p += n + 4;
+		if (p > e) return cnt;
+	}
+	/* Check answer, authority, and additional sections, since
+	 * responders often put the other address family in the latter */
+	while (rrs-- && cnt < MAXADDRS) {
+		if ((n = __dn_expand(r, e, p, tmp, sizeof tmp)) < 0) return cnt;
+		p += n;
+		if (e - p < 10) return cnt;
+		type = p[0]*256 + p[1];
+		class = (p[2]*256 + p[3]) & 0x7fff; /* drop cache-flush bit */
+		len = p[8]*256 + p[9];
+		p += 10;
+		if (len > e - p) return cnt;
+		if (class == 1 && mdns_name_eq(tmp, name)) {
+			af = 0;
+			if (type == RR_A && len == 4 && family != AF_INET6)
+				af = AF_INET;
+			/* link-local addresses are useless without a scope id */
+			if (type == RR_AAAA && len == 16 && family != AF_INET &&
+			    !(p[0] == 0xfe && (p[1] & 0xc0) == 0x80))
+				af = AF_INET6;
+			if (af) {
+				for (i=0; i<cnt; i++)
+					if (buf[i].family == af &&
+					    !memcmp(buf[i].addr, p, len))
+						break;
+				if (i == cnt) {
+					memset(buf+cnt, 0, sizeof *buf);
+					buf[cnt].family = af;
+					memcpy(buf[cnt].addr, p, len);
+					cnt++;
+				}
+			}
+		}
+		p += len;
+	}
+	return cnt;
+}
+
+static void mdns_cleanup(void *p)
+{
+	close(*(int *)p);
+}
+
+/* [jart] Multicast only goes out the interface the routing table
+ * picks for 224.0.0.251 (e.g. en0) so hosts on other links, such as
+ * virtual machines behind a bridge, never see the query. Like the
+ * system's mDNS daemon, we use every multicast capable interface. */
+static int mdns_ifaces(struct in_addr ifs[static MDNS_MAXIFS])
+{
+	struct ifaddrs *ifa, *p;
+	int n = 0;
+	if (getifaddrs(&ifa)) return 0;
+	for (p = ifa; p && n < MDNS_MAXIFS; p = p->ifa_next) {
+		if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET) continue;
+		if (!(p->ifa_flags & IFF_UP)) continue;
+		if (p->ifa_flags & IFF_LOOPBACK) continue;
+		if (IFF_MULTICAST && !(p->ifa_flags & IFF_MULTICAST)) continue;
+		ifs[n++] = ((struct sockaddr_in *)p->ifa_addr)->sin_addr;
+	}
+	freeifaddrs(ifa);
+	return n;
+}
+
+/* Sends query out each interface, or the default one if we have no
+ * list or if every per interface send failed. Returns -1 on EPERM. */
+static int mdns_send(int fd, const unsigned char *q, int ql,
+                     const struct sockaddr_in *to,
+                     const struct in_addr *ifs, int nifs)
+{
+	int i, sent = 0;
+	for (i=0; i<nifs; i++) {
+		if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF,
+		               &ifs[i], sizeof ifs[i]))
+			continue;
+		if (sendto(fd, q, ql, MSG_NOSIGNAL,
+		           (void *)to, sizeof *to) >= 0)
+			sent = 1;
+		else if (errno == EPERM)
+			return -1; /* [jart] pledge() lacking inet */
+	}
+	if (!sent && sendto(fd, q, ql, MSG_NOSIGNAL,
+	                    (void *)to, sizeof *to) < 0 && errno == EPERM)
+		return -1;
+	return 0;
+}
+
+static int name_from_mdns(struct address buf[static MAXADDRS], const char *name, int family)
+{
+#pragma GCC push_options
+#pragma GCC diagnostic ignored "-Wframe-larger-than="
+	unsigned char abuf[ABUF_SIZE];
+	CheckLargeStackAllocation(abuf, sizeof(abuf));
+#pragma GCC pop_options
+	unsigned char qbuf[280];
+	struct in_addr ifs[MDNS_MAXIFS];
+	int fd, ql, rlen, cs, shared = 0, sends = 0, cnt = 0, n, wait, i, nifs;
+	unsigned long now, deadline, next_send;
+	struct sockaddr_in from, to = {
+		.sin_family = AF_INET,
+		.sin_port = htons(MDNS_PORT),
+		.sin_addr.s_addr = htonl(MDNS_GROUP),
+	};
+	socklen_t fromlen;
+
+	if (!is_mdns_name(name)) return 0;
+
+	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &cs);
+
+	nifs = mdns_ifaces(ifs);
+	fd = socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0);
+	if (fd < 0) {
+		pthread_setcancelstate(cs, 0);
+		return 0;
+	}
+
+	/* Try to share port 5353 with the system's mDNS daemon. On
+	 * Windows SO_REUSEADDR means SO_EXCLUSIVEADDRUSE, so don't. */
+	if (!IsWindows()) {
+		struct sockaddr_in sin = {
+			.sin_family = AF_INET,
+			.sin_port = htons(MDNS_PORT),
+		};
+		struct ip_mreq mr = {
+			.imr_multiaddr.s_addr = htonl(MDNS_GROUP),
+		};
+		unsigned char ttl = 255;
+		setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
+		setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &(int){1}, sizeof(int));
+		if (!bind(fd, (void *)&sin, sizeof sin)) {
+			/* join the group on every interface we'll query */
+			for (i=0; i<nifs; i++) {
+				mr.imr_interface = ifs[i];
+				if (!setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP,
+				                &mr, sizeof mr))
+					shared = 1;
+			}
+			if (!shared) {
+				mr.imr_interface.s_addr = 0;
+				shared = !setsockopt(fd, IPPROTO_IP,
+				    IP_ADD_MEMBERSHIP, &mr, sizeof mr);
+			}
+		}
+		if (shared) {
+			setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof ttl);
+		} else {
+			close(fd);
+			fd = socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0);
+			if (fd < 0) {
+				pthread_setcancelstate(cs, 0);
+				return 0;
+			}
+		}
+	}
+
+	ql = mdns_mkquery(qbuf, sizeof qbuf, name, family, shared);
+	if (ql < 0) {
+		close(fd);
+		pthread_setcancelstate(cs, 0);
+		return 0;
+	}
+
+	pthread_cleanup_push(mdns_cleanup, &fd);
+	pthread_setcancelstate(cs, 0);
+
+	now = next_send = mdns_mtime();
+	deadline = now + MDNS_TIMEOUT_MS;
+	while ((now = mdns_mtime()) < deadline) {
+		/* Send query at 0ms, 250ms, and 500ms until answered */
+		if (!cnt && sends < 3 && now >= next_send) {
+			if (mdns_send(fd, qbuf, ql, &to, ifs, nifs) < 0)
+				break; /* [jart] pledge() lacking inet */
+			sends++;
+			next_send = now + 250;
+		}
+		wait = deadline - now;
+		if (!cnt && sends < 3 && next_send - now < wait)
+			wait = next_send - now;
+		if (poll(&(struct pollfd){ fd, POLLIN }, 1, wait) <= 0)
+			continue;
+		for (;;) {
+			fromlen = sizeof from;
+			rlen = recvfrom(fd, abuf, sizeof abuf, 0,
+				(void *)&from, &fromlen);
+			if (rlen < 0) break;
+			if (from.sin_port != htons(MDNS_PORT)) continue;
+			/* Legacy unicast replies echo our query ID */
+			if (!shared && (rlen < 2 ||
+			    abuf[0] != qbuf[0] || abuf[1] != qbuf[1]))
+				continue;
+			n = mdns_parse(abuf, rlen, name, family, buf, cnt);
+			if (n > cnt) {
+				/* Got an answer; briefly linger in case
+				 * the other address family arrives later */
+				if (!cnt) deadline = mdns_mtime() + MDNS_LINGER_MS;
+				cnt = n;
+			}
+		}
+		if (errno == EPERM) break;
+	}
+
+	pthread_cleanup_pop(1);
+	return cnt;
+}
+
 static const struct policy {
 	unsigned char addr[16];
 	unsigned char len, mask;
@@ -403,6 +710,7 @@ int __lookup_name(struct address buf[static MAXADDRS], char canon[static 256], c
 	if (!cnt) cnt = name_from_numeric(buf, name, family);
 	if (!cnt && !(flags & AI_NUMERICHOST)) {
 		cnt = name_from_hosts(buf, canon, name, family);
+		if (!cnt) cnt = name_from_mdns(buf, name, family);
 		if (!cnt) cnt = name_from_dns_search(buf, canon, name, family);
 	}
 	if (cnt<=0) return cnt ? cnt : EAI_NONAME;

@@ -23,6 +23,7 @@
 #include "libc/calls/struct/sigaction.h"
 #include "libc/calls/struct/sigset.h"
 #include "libc/calls/syscall-sysv.internal.h"
+#include "libc/cosmo.h"
 #include "libc/dce.h"
 #include "libc/errno.h"
 #include "libc/intrin/atomic.h"
@@ -30,6 +31,7 @@
 #include "libc/intrin/maps.h"
 #include "libc/proc/posix_spawn.h"
 #include "libc/proc/posix_spawn.internal.h"
+#include "libc/proc/vfork.internal.h"
 #include "libc/sysv/consts/at.h"
 #include "libc/sysv/consts/f.h"
 #include "libc/sysv/consts/o.h"
@@ -39,7 +41,12 @@
 #include "libc/thread/thread.h"
 #include "libc/thread/tls.h"
 
+static cosmo_once_t once;
 static atomic_bool has_vfork;  // i.e. not qemu/wsl/xnu/openbsd
+
+static void posix_spawn_init(void) {
+  has_vfork = __has_vfork();
+}
 
 /**
  * Spawns process, the POSIX way, e.g.
@@ -180,11 +187,12 @@ errno_t posix_spawn(int *pid, const char *path,
   sigfillset(&blockall);
   sigprocmask(SIG_SETMASK, &blockall, &oldmask);
   pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &cs);
-  if (!(flags & POSIX_SPAWN_USEVFORK)) {
+  if (flags & POSIX_SPAWN_USEFORK) {
     use_vfork = false;
   } else if (IsWindows()) {
     use_vfork = true;
   } else {
+    cosmo_once(&once, posix_spawn_init);
     use_vfork = atomic_load_explicit(&has_vfork, memory_order_acquire);
   }
   if (!use_vfork) {

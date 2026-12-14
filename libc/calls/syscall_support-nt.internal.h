@@ -5,7 +5,7 @@
 #include "libc/nt/struct/overlapped.h"
 COSMOPOLITAN_C_START_
 
-#define POLL_INTERVAL_MS 200
+#define POLL_INTERVAL_MS 33
 
 bool isdirectory_nt(const char *) libcesque;
 bool isregularfile_nt(const char *) libcesque;

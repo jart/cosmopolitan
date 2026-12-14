@@ -55,17 +55,17 @@ struct rfft *rfft_create(int n) {
   p->wi = p->wr + m;
   p->tw = p->wi + m;
   for (int k = 0; k < m; ++k) {
-    p->wr[k] = (float)cos(M_PI * k / m);
-    p->wi[k] = (float)-sin(M_PI * k / m);
+    p->wr[k] = cosf(M_PIf * k / m);
+    p->wi[k] = -sinf(M_PIf * k / m);
   }
   float *tw = p->tw;
   for (int len = m; len >= 4; len /= 4) {
     int q = len / 4;
     for (int j = 1; j <= 3; ++j)
       for (int k = 0; k < q; ++k) {
-        double a = -2.0 * M_PI * j * k / len;
-        tw[(2 * j - 2) * q + k] = (float)cos(a);
-        tw[(2 * j - 1) * q + k] = (float)sin(a);
+        float a = -2.f * M_PIf * j * k / len;
+        tw[(2 * j - 2) * q + k] = cosf(a);
+        tw[(2 * j - 1) * q + k] = sinf(a);
       }
     tw += 6 * q;
   }
@@ -164,10 +164,8 @@ static inline __attribute__((__always_inline__)) void radix2_last(
  * @param power receives first nb bins of spectrum
  * @param nb is number of bins wanted, which can't exceed n / 2 + 1
  */
-__target_clones("fma") void rfft_power(const struct rfft *p,
-                                       const float *restrict x,
-                                       float *restrict work,
-                                       float *restrict power, int nb) {
+void rfft_power(const struct rfft *p, const float *restrict x,
+                float *restrict work, float *restrict power, int nb) {
   int m = p->m;
   float *ar = work, *ai = work + m;
   float *br = work + m * 2, *bi = work + m * 3;

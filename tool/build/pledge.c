@@ -524,6 +524,7 @@ void ApplyFilesystemPolicy(unsigned long ipromises) {
   }
 
   if (HasPromise(ipromises, PROMISE_INET)) {
+    UnveilIfExists("/etc/nsswitch.conf", "r");
     UnveilIfExists("/etc/ssl/certs/ca-certificates.crt", "r");
   }
 
@@ -537,6 +538,7 @@ void ApplyFilesystemPolicy(unsigned long ipromises) {
     UnveilIfExists("/etc/services", "r");
     UnveilIfExists("/etc/protocols", "r");
     UnveilIfExists("/etc/resolv.conf", "r");
+    UnveilIfExists("/etc/nsswitch.conf", "r");
   }
 
   if (HasPromise(ipromises, PROMISE_TTY)) {

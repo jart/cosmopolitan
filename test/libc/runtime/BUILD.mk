@@ -24,6 +24,7 @@ TEST_LIBC_RUNTIME_CHECKS =						\
 
 TEST_LIBC_RUNTIME_DIRECTDEPS =						\
 	LIBC_CALLS							\
+	LIBC_DLOPEN							\
 	LIBC_FMT							\
 	LIBC_INTRIN							\
 	LIBC_LOG							\
@@ -99,6 +100,9 @@ o/$(MODE)/test/libc/runtime/prog/ftraceasm.txt:				\
 o/$(MODE)/test/libc/runtime/prog/ftraceasm.txt.zip.o: private		\
 		ZIPOBJ_FLAGS +=						\
 			-B
+
+o/$(MODE)/test/libc/runtime/foreign_tls_test.runs:			\
+		private .SANDBOXED = 0
 
 .PHONY: o/$(MODE)/test/libc/runtime
 o/$(MODE)/test/libc/runtime:						\

@@ -19,6 +19,7 @@
 #include "libc/calls/calls.h"
 #include "libc/calls/struct/sigaction.h"
 #include "libc/calls/struct/sigset.h"
+#include "libc/ctype.h"
 #include "libc/fmt/libgen.h"
 #include "libc/limits.h"
 #include "libc/macros.h"
@@ -75,6 +76,7 @@ struct Strings {
 
 static char *prog;
 static int verbose;
+static bool is_arm64;
 static const char *input;
 
 [[noreturn]] static void Die(const char *thing, const char *reason) {
@@ -203,7 +205,53 @@ static bool IsJoinArg(const char *arg) {
   return false;
 }
 
+// rewrites `mrs xN, tpidr_el0` into a function call
+//
+// the `bl` instruction clobbers x30 so we spill it to the stack, which
+// is safe since aarch64 has no red zone and sp is always 16b aligned.
+// the getter functions must preserve every register except their own.
+static const char *ReplaceLineArm64(const char *line) {
+  static char buf[256];
+  if (!startswith(line, "\tmrs\tx"))
+    return line;
+  const char *p = line + 6;
+  if (!isdigit(*p))
+    return line;
+  int reg = 0;
+  do
+    reg = reg * 10 + (*p++ - '0');
+  while (isdigit(*p) && reg < 100);
+  if (reg > 30)
+    return line;
+  if (*p++ != ',')
+    return line;
+  while (*p == ' ' || *p == '\t')
+    ++p;
+  if (strcasecmp(p, "tpidr_el0"))
+    return line;
+  if (reg == 30) {
+    // x30 is the result, so we can't use it to spill
+    snprintf(buf, sizeof(buf),
+             "\tstr\tx0, [sp, -16]!\n"
+             "\tbl\t__get_tls_x0\n"
+             "\tmov\tx30, x0\n"
+             "\tldr\tx0, [sp], 16");
+  } else {
+    snprintf(buf, sizeof(buf),
+             "\tstr\tx30, [sp, -16]!\n"
+             "\tbl\t__get_tls_x%d\n"
+             "\tldr\tx30, [sp], 16",
+             reg);
+  }
+  return buf;
+}
+
 static const char *ReplaceLine(const char *line) {
+  if (is_arm64) {
+    if (!strcasestr(line, "tpidr_el0"))
+      return line;
+    return ReplaceLineArm64(line);
+  }
   if (!strstr(line, "%fs"))
     return line;
   int l = 0;
@@ -220,6 +268,30 @@ static const char *ReplaceLine(const char *line) {
     }
   }
   return line;
+}
+
+static bool IsArm64Name(const char *s) {
+  return startswith(s, "aarch64") || startswith(s, "arm64");
+}
+
+// figures out which architecture the compiler is targeting
+static bool IsArm64Target(int argc, char *argv[]) {
+  for (int i = 0; i < argc; ++i) {
+    if (startswith(argv[i], "--target="))
+      return IsArm64Name(argv[i] + 9);
+    if (!strcmp(argv[i], "-target") && i + 1 < argc)
+      return IsArm64Name(argv[i + 1]);
+  }
+  const char *base = BaseName(argv[0]);
+  if (strstr(base, "aarch64") || strstr(base, "arm64"))
+    return true;
+  if (strstr(base, "x86_64") || strstr(base, "amd64"))
+    return false;
+#ifdef __aarch64__
+  return true;
+#else
+  return false;
+#endif
 }
 
 [[noreturn]] static void ShowUsage(FILE *f, int rc) {
@@ -251,6 +323,7 @@ int main(int argc, char *argv[]) {
   }
   if (optind == argc)
     Die(prog, "missing operand");
+  is_arm64 = IsArm64Target(argc - optind, argv + optind);
 
   uint64_t x;
   getentropy(&x, sizeof(x));
@@ -391,8 +464,10 @@ int main(int argc, char *argv[]) {
   }
 
   // finish up arguments
-  AppendString(&compile_args, "-mno-red-zone");
-  AppendString(&compile_args, "-mno-tls-direct-seg-refs");
+  if (!is_arm64) {
+    AppendString(&compile_args, "-mno-red-zone");
+    AppendString(&compile_args, "-mno-tls-direct-seg-refs");
+  }
   AppendString(&compile_args, "-S");
   if (language)
     AppendString(&compile_args, StrCat("-x", language));

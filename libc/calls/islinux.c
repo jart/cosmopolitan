@@ -18,9 +18,9 @@
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/assert.h"
 #include "libc/atomic.h"
-#include "libc/bsdstdlib.h"
 #include "libc/calls/struct/utsname-linux.internal.h"
 #include "libc/cosmo.h"
+#include "libc/ctype.h"
 #include "libc/dce.h"
 #include "libc/errno.h"
 #include "libc/limits.h"
@@ -79,20 +79,25 @@ static void ___is_linux_uname_release_init(void) {
   if (sys_uname_linux(&linux)) {
     return;
   }
-  const char *seps[] = {".", ".", "-"};
-  char *to_parse = linux.release;
-  unsigned results[3];
-  for (int i = 0; i < 3; i++) {
-    const char *num = strsep(&to_parse, seps[i]);
-    if (!num) {
-      return;
+  // parse leading "major.minor[.patch]" and ignore any vendor suffix,
+  // e.g. "6.12.121+deb13-amd64", "5.15.0-91-generic", "6.1-rc3", "4.4"
+  const char *p = linux.release;
+  int n = 0;
+  unsigned results[3] = {0};
+  while (n < 3 && isdigit(*p)) {
+    unsigned x = 0;
+    while (isdigit(*p)) {
+      if (x > (UINT_MAX - 9) / 10)
+        return;
+      x = x * 10 + (*p++ - '0');
     }
-    const char *errstr;
-    results[i] = strtonum(num, 0, UINT_MAX, &errstr);
-    if (errstr) {
-      return;
-    }
+    results[n++] = x;
+    if (*p != '.')
+      break;
+    ++p;
   }
+  if (n < 2)
+    return;  // major and minor are required
   ___is_linux_uname_release.major = results[0];
   ___is_linux_uname_release.minor = results[1];
   ___is_linux_uname_release.patch = results[2];

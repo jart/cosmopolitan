@@ -19,8 +19,11 @@
 #include "libc/calls/calls.h"
 #include "libc/dce.h"
 #include "libc/errno.h"
+#include "libc/mem/gc.h"
 #include "libc/runtime/runtime.h"
+#include "libc/str/str.h"
 #include "libc/sysv/consts/at.h"
+#include "libc/sysv/consts/o.h"
 #include "libc/testlib/testlib.h"
 #include "libc/x/x.h"
 
@@ -129,4 +132,66 @@ TEST(renameat, test) {
   ASSERT_SYS(0, 0, renameat(AT_FDCWD, "first", AT_FDCWD, "second"));
   ASSERT_TRUE(!fileexists("first"));
   ASSERT_TRUE(fileexists("second"));
+}
+
+static void put(const char *path, const char *s) {
+  int fd;
+  ASSERT_NE(-1, (fd = creat(path, 0644)));
+  ASSERT_EQ(strlen(s), write(fd, s, strlen(s)));
+  ASSERT_SYS(0, 0, close(fd));
+}
+
+// must be a macro, since gc() frees memory when the calling function
+// returns, which would make a helper function return freed memory
+#define get(path) gc(xslurp(path, 0))
+
+TEST(rename, replaceFileThatsOpen_openHandleKeepsOldContents) {
+  char buf[8] = {0};
+  put("dst", "old");
+  put("src", "new");
+  ASSERT_SYS(0, 3, open("dst", O_RDONLY));
+  ASSERT_SYS(0, 0, rename("src", "dst"));
+  EXPECT_STREQ("new", get("dst"));
+  EXPECT_FALSE(fileexists("src"));
+  ASSERT_SYS(0, 3, pread(3, buf, sizeof(buf) - 1, 0));
+  EXPECT_STREQ("old", buf);
+  ASSERT_SYS(0, 0, close(3));
+}
+
+TEST(rename, fileThatsOpen_canBeRenamed) {
+  put("src", "hi");
+  ASSERT_SYS(0, 3, open("src", O_RDWR | O_APPEND));
+  ASSERT_SYS(0, 0, rename("src", "dst"));
+  ASSERT_SYS(0, 2, write(3, "yo", 2));
+  ASSERT_SYS(0, 0, close(3));
+  EXPECT_STREQ("hiyo", get("dst"));
+}
+
+TEST(rename, replaceReadonlyFile) {
+  put("dst", "old");
+  ASSERT_SYS(0, 0, chmod("dst", 0444));
+  put("src", "new");
+  ASSERT_SYS(0, 0, rename("src", "dst"));
+  EXPECT_STREQ("new", get("dst"));
+}
+
+TEST(rename, intoSubdirectory) {
+  ASSERT_SYS(0, 0, mkdir("sub", 0755));
+  put("src", "x");
+  ASSERT_SYS(0, 0, rename("src", "sub/dst"));
+  EXPECT_STREQ("x", get("sub/dst"));
+  ASSERT_SYS(0, 0, rename("sub/dst", "sub/../back"));
+  EXPECT_STREQ("x", get("back"));
+}
+
+TEST(renameat, relativeToDirectoryFds) {
+  ASSERT_SYS(0, 0, mkdir("a", 0755));
+  ASSERT_SYS(0, 0, mkdir("b", 0755));
+  put("a/src", "z");
+  ASSERT_SYS(0, 3, open("a", O_RDONLY | O_DIRECTORY));
+  ASSERT_SYS(0, 4, open("b", O_RDONLY | O_DIRECTORY));
+  ASSERT_SYS(0, 0, renameat(3, "src", 4, "dst"));
+  EXPECT_STREQ("z", get("b/dst"));
+  ASSERT_SYS(0, 0, close(4));
+  ASSERT_SYS(0, 0, close(3));
 }

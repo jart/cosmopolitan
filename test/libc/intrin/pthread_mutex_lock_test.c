@@ -23,6 +23,7 @@
 #include "libc/calls/struct/rlimit.h"
 #include "libc/calls/struct/sigaction.h"
 #include "libc/cosmo.h"
+#include "libc/dce.h"
 #include "libc/errno.h"
 #include "libc/intrin/kprintf.h"
 #include "libc/intrin/strace.h"
@@ -123,6 +124,7 @@ TEST(pthread_mutex_lock, recursive) {
   ASSERT_EQ(0, pthread_mutex_destroy(&lock));
 }
 
+#if !IsTiny()  // tiny mode doesn't support PTHREAD_MUTEX_ERRORCHECK
 TEST(pthread_mutex_lock, errorcheck) {
   pthread_mutexattr_t attr;
   ASSERT_EQ(0, pthread_mutexattr_init(&attr));
@@ -136,6 +138,7 @@ TEST(pthread_mutex_lock, errorcheck) {
   ASSERT_EQ(0, pthread_mutex_unlock(&lock));
   ASSERT_EQ(0, pthread_mutex_destroy(&lock));
 }
+#endif
 
 void *MutexWorker(void *p) {
   int i;
@@ -196,6 +199,7 @@ TEST(pthread_mutex_lock, rcontention) {
   EXPECT_EQ(0, pthread_mutex_destroy(&mylock));
 }
 
+#if !IsTiny()
 TEST(pthread_mutex_lock, econtention) {
   int i;
   pthread_mutexattr_t attr;
@@ -217,6 +221,7 @@ TEST(pthread_mutex_lock, econtention) {
   EXPECT_EQ(THREADS * ITERATIONS, count);
   EXPECT_EQ(0, pthread_mutex_destroy(&mylock));
 }
+#endif
 
 void *SpinlockWorker(void *p) {
   int i;

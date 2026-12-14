@@ -39,6 +39,7 @@
 #include "libc/calls/struct/winsize.h"
 #include "libc/calls/termios.h"
 #include "libc/calls/ucontext.h"
+#include "libc/cosmotime.h"
 #include "libc/ctype.h"
 #include "libc/cxxabi.h"
 #include "libc/dce.h"

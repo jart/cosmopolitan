@@ -53,7 +53,6 @@ eval_poly (double f)
 /**
  * Returns log(1 + x).
  */
-__target_clones("fma")
 double
 log1p (double x)
 {

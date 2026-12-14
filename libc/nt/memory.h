@@ -59,6 +59,9 @@ void *MapViewOfFileExNuma(int64_t hFileMappingObject, uint32_t dwDesiredAccess,
                           uint32_t nndDesiredNumaNode);
 
 bool32 UnmapViewOfFile(const void *lpBaseAddress);
+bool32 UnmapViewOfFile2(intptr_t Process, const void *BaseAddress,
+                        unsigned UnmapFlags);
+bool32 UnmapViewOfFileEx(const void *BaseAddress, unsigned UnmapFlags);
 bool32 FlushViewOfFile(const void *lpBaseAddress,
                        size_t dwNumberOfBytesToFlush);
 

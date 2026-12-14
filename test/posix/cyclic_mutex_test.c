@@ -24,6 +24,10 @@ void ignore_signal(int sig) {
 }
 
 int main(int argc, char *argv[]) {
+#ifdef TINY
+  // tiny mode doesn't support PTHREAD_MUTEX_ERRORCHECK
+  return 0;
+#endif
 
   pthread_mutexattr_t attr;
   if (pthread_mutexattr_init(&attr))

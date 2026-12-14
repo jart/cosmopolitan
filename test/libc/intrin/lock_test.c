@@ -225,6 +225,7 @@ int main(int argc, char *argv[]) {
   ASSERT_EQ(0, pthread_mutex_unlock(&mu));
   ASSERT_EQ(0, pthread_mutex_destroy(&mu));
 
+#ifndef TINY  // tiny mode doesn't support PTHREAD_MUTEX_ERRORCHECK
   ASSERT_EQ(0, pthread_mutexattr_init(&attr));
   ASSERT_EQ(0, pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_ERRORCHECK));
   ASSERT_EQ(0, pthread_mutex_init(&mu, &attr));
@@ -233,6 +234,7 @@ int main(int argc, char *argv[]) {
   ASSERT_EQ(EDEADLK, pthread_mutex_lock(&mu));
   ASSERT_EQ(0, pthread_mutex_unlock(&mu));
   ASSERT_EQ(0, pthread_mutex_destroy(&mu));
+#endif
 
   TestUncontendedLock("PTHREAD_MUTEX_DEFAULT RAW TLS", PTHREAD_MUTEX_DEFAULT);
   TestUncontendedLock("PTHREAD_MUTEX_RECURSIVE RAW TLS",

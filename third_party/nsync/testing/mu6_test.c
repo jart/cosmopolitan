@@ -21,6 +21,7 @@
 #include "libc/mem/mem.h"
 #include "third_party/nsync/counter.h"
 #include "third_party/nsync/timed.h"
+#include "libc/intrin/atomic.h"
 #include "third_party/nsync/testing/mu_test.inc"
 
 /* This test exercises the one path in timed.c that the rest of the suite never
@@ -148,12 +149,13 @@ struct cond_stress_state {
 	nsync_mu mu;
 	int flag;    /* protected by mu; set at the end to release the waiter */
 	int in_cs;   /* protected by mu; mutual-exclusion overlap detector */
-	long acquisitions; /* atomic */
-	long timeouts;     /* atomic */
+	atomic_long acquisitions;
+	atomic_long timeouts;
 	nsync_counter parked;       /* waiter  -> 0 once parked */
 	nsync_counter c_done;       /* waiter  -> 0 after it wakes */
 	nsync_counter workers_done; /* workers -> 0 as each finishes */
 	nsync_time stop_time;
+	nsync_time hard_stop_time;
 };
 
 static void cond_stress_waiter (struct cond_stress_state *s) {
@@ -170,7 +172,19 @@ CLOSURE_DECL_BODY1 (cond_stress_waiter, struct cond_stress_state *)
 
 static void cond_stress_worker (struct cond_stress_state *s) {
 	int clock = NSYNC_CLOCK;
-	while (nsync_time_cmp (nsync_time_now (clock), s->stop_time) < 0) {
+	/* Under MU_CONDITION a timed-out waiter must win the write lock to
+	   dequeue itself (see mu_remove_self_via_writelock()), so whether a
+	   timeout gets counted, versus the unlocker handing it the lock
+	   first, depends on scheduling. On an oversubscribed machine (e.g.
+	   running the whole test suite) it can take a while before one of
+	   them happens, so keep going past stop_time until one is seen. */
+	for (;;) {
+		nsync_time now = nsync_time_now (clock);
+		if (nsync_time_cmp (now, s->hard_stop_time) >= 0)
+			break;
+		if (nsync_time_cmp (now, s->stop_time) >= 0 &&
+		    atomic_load_explicit (&s->timeouts, memory_order_relaxed))
+			break;
 		nsync_time deadline = nsync_time_add (nsync_time_now (clock),
 						      nsync_time_ms (1));
 		int result = nsync_mu_clocklock (&s->mu, clock, deadline);
@@ -180,13 +194,13 @@ static void cond_stress_worker (struct cond_stress_state *s) {
 			   cleanup against MU_CONDITION. */
 			unassert (s->in_cs == 0);
 			s->in_cs = 1;
-			__atomic_fetch_add (&s->acquisitions, 1, __ATOMIC_RELAXED);
+			atomic_fetch_add_explicit (&s->acquisitions, 1, memory_order_relaxed);
 			nsync_time_sleep (clock, nsync_time_ms (2));
 			s->in_cs = 0;
 			nsync_mu_unlock (&s->mu);
 		} else {
 			unassert (result == ETIMEDOUT);
-			__atomic_fetch_add (&s->timeouts, 1, __ATOMIC_RELAXED);
+			atomic_fetch_add_explicit (&s->timeouts, 1, memory_order_relaxed);
 		}
 	}
 	nsync_counter_add (s->workers_done, -1);
@@ -221,6 +235,7 @@ static void test_timedlock_condition_stress (testing t) {
 		dur = nsync_time_ms (2000);
 	}
 	s.stop_time = nsync_time_add (nsync_time_now (NSYNC_CLOCK), dur);
+	s.hard_stop_time = nsync_time_add (s.stop_time, nsync_time_ms (10000));
 	for (i = 0; i != workers; i++) {
 		closure_fork (closure_cond_stress_worker (&cond_stress_worker, &s));
 	}

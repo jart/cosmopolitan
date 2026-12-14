@@ -22,6 +22,8 @@
 #include "libc/nt/console.h"
 #include "libc/nt/enum/consolemodeflags.h"
 #include "libc/nt/runtime.h"
+#include "libc/runtime/runtime.h"
+#include "third_party/getopt/getopt.internal.h"
 #if defined(__x86_64__) && SupportsWindows()
 
 int main(int argc, char *argv[]) {
@@ -31,16 +33,31 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  // clear console and print old config
-  uint32_t cm;
+  int opt;
+  int verbose = 0;
+  while ((opt = getopt(argc, argv, "v")) != -1) {
+    switch (opt) {
+      case 'v':
+        ++verbose;
+        break;
+      default:
+        exit(1);
+    }
+  }
+
   tinyprint(1, "\e[H\e[J", NULL);
-  tinyprint(1, "broken console settings were\r\n", NULL);
-  GetConsoleMode(GetStdHandle(kNtStdInputHandle), &cm);
-  tinyprint(1, "stdin: ", DescribeNtConsoleInFlags(cm), "\r\n", NULL);
-  GetConsoleMode(GetStdHandle(kNtStdOutputHandle), &cm);
-  tinyprint(1, "stdout: ", DescribeNtConsoleOutFlags(cm), "\r\n", NULL);
-  GetConsoleMode(GetStdHandle(kNtStdErrorHandle), &cm);
-  tinyprint(1, "stderr: ", DescribeNtConsoleOutFlags(cm), "\r\n", NULL);
+
+  if (verbose) {
+    // clear console and print old config
+    uint32_t cm;
+    tinyprint(1, "broken console settings were\r\n", NULL);
+    GetConsoleMode(GetStdHandle(kNtStdInputHandle), &cm);
+    tinyprint(1, "stdin: ", DescribeNtConsoleInFlags(cm), "\r\n", NULL);
+    GetConsoleMode(GetStdHandle(kNtStdOutputHandle), &cm);
+    tinyprint(1, "stdout: ", DescribeNtConsoleOutFlags(cm), "\r\n", NULL);
+    GetConsoleMode(GetStdHandle(kNtStdErrorHandle), &cm);
+    tinyprint(1, "stderr: ", DescribeNtConsoleOutFlags(cm), "\r\n", NULL);
+  }
 
   // fix console settings
   SetConsoleMode(GetStdHandle(kNtStdInputHandle),

@@ -14,6 +14,6 @@
 //   - \e[H moves to top left of display
 //   - \e[J erases whole display forward
 
-int main(int argc, char *argv[]) {
+int main(void) {
   write(1, "\e[H\e[J", 6);
 }

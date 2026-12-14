@@ -78,6 +78,11 @@ SECTIONS {
   . = ALIGN(CONSTANT(MAXPAGESIZE));
   __privileged_start = .;
 
+  /* code that tool/build/fixupobj mustn't rewrite (see libc/sysv/tlsasm.S) */
+  .tpidr : {
+    *(.privileged.tpidr)
+  } =0x1f2003d6
+
   .privileged : {
     *(.privileged*)
   } =0x1f2003d6

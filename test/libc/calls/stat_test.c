@@ -22,6 +22,7 @@
 #include "libc/calls/internal.h"
 #include "libc/calls/struct/metastat.internal.h"
 #include "libc/calls/struct/stat.h"
+#include "libc/cosmotime.h"
 #include "libc/dce.h"
 #include "libc/errno.h"
 #include "libc/limits.h"
@@ -32,6 +33,7 @@
 #include "libc/str/str.h"
 #include "libc/sysv/consts/at.h"
 #include "libc/sysv/consts/nr.h"
+#include "libc/sysv/consts/o.h"
 #include "libc/testlib/ezbench.h"
 #include "libc/testlib/testlib.h"
 
@@ -84,6 +86,29 @@ TEST(stat, portableExecutableIsExecutable) {
   ASSERT_SYS(0, 0, close(3));
   ASSERT_SYS(0, 0, stat("foo.exe", &st));
   ASSERT_TRUE(!!(st.st_mode & 0111));
+}
+
+// programs like git rely on reading a file not changing its ctime,
+// otherwise `git status` must rehash every file in the repository.
+TEST(stat, readingFileDoesntChangeCtime_butWritingDoes) {
+  char buf[8];
+  struct stat st1, st2, st3;
+  ASSERT_SYS(0, 3, creat("foo.txt", 0644));
+  ASSERT_SYS(0, 5, write(3, "hello", 5));
+  ASSERT_SYS(0, 0, close(3));
+  ASSERT_SYS(0, 0, stat("foo.txt", &st1));
+  ASSERT_SYS(0, 0, usleep(50000));
+  ASSERT_SYS(0, 3, open("foo.txt", O_RDONLY));
+  ASSERT_SYS(0, 5, read(3, buf, sizeof(buf)));
+  ASSERT_SYS(0, 0, close(3));
+  ASSERT_SYS(0, 0, stat("foo.txt", &st2));
+  EXPECT_EQ(0, timespec_cmp(st1.st_ctim, st2.st_ctim));
+  ASSERT_SYS(0, 0, usleep(50000));
+  ASSERT_SYS(0, 3, open("foo.txt", O_WRONLY | O_APPEND));
+  ASSERT_SYS(0, 5, write(3, "world", 5));
+  ASSERT_SYS(0, 0, close(3));
+  ASSERT_SYS(0, 0, stat("foo.txt", &st3));
+  EXPECT_GT(timespec_cmp(st3.st_ctim, st2.st_ctim), 0);
 }
 
 TEST(stat, zipos) {

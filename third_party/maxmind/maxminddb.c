@@ -986,7 +986,8 @@ MMDB_lookup_result_s MMDB_lookup_sockaddr(const MMDB_s *const mmdb,
 }
 
 MMDB_lookup_result_s MMDB_lookup(const MMDB_s *mmdb, uint32_t ip, int *error) {
-  struct sockaddr_in ss = {0};
+  struct sockaddr_in ss;
+  memset(&ss, 0, sizeof(ss));
   ss.sin_family = AF_INET;
   ss.sin_addr.s_addr = htonl(ip);
   return MMDB_lookup_sockaddr(mmdb, (const struct sockaddr *)&ss, error);

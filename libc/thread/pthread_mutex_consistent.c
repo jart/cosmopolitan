@@ -34,8 +34,9 @@ int pthread_mutex_consistent(pthread_mutex_t *mutex) {
   // we shall simply use this function to weasel around the ownership
   // check in pthread_mutex_unlock().
   uint64_t word = atomic_load_explicit(&mutex->_word, memory_order_relaxed);
-  if (IsModeDbg() || MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK)
-    __deadlock_track(mutex, 0);
+  if (!IsTiny())
+    if (IsModeDbg() || MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK)
+      __deadlock_track(mutex, 0);
 
   return 0;
 }

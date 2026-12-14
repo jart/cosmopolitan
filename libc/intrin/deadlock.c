@@ -30,6 +30,7 @@
 #include "libc/thread/lock.h"
 #include "libc/thread/thread.h"
 #include "libc/thread/tls.h"
+#if !IsTiny()
 
 /**
  * @fileoverview deadlock detector for statically allocated locks
@@ -280,3 +281,5 @@ ABI void __deadlock_untrack(void *lock) {
   for (int i = 0; i < ARRAYLEN(tib->tib_locks); ++i)
     tib->tib_locks[i] = tib->tib_locks[i] != lock ? tib->tib_locks[i] : 0;
 }
+
+#endif /* !IsTiny() */

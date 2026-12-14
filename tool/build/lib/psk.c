@@ -37,7 +37,8 @@ void *GetRunitPsk(void) {
   struct stat st;
   p = gc(xasprintf("%s/.runit.psk", gc(xhomedir())));
   if (stat(p, &st) == -1 || st.st_size != 32) {
-    fprintf(stderr, "need o//examples/getrandom -bn32 >~/.runit.psk\n");
+    fprintf(stderr, "hey listen you need to run: "
+                    "dd if=/dev/urandom of=$HOME/.runit.psk count=32 bs=1\n");
     exit(1);
   }
   CHECK_NOTNULL((r = malloc(32)));

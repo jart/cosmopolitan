@@ -84,7 +84,6 @@ feclearexcept:
 //	    volatile double x = 0, y = 1 / x;
 //	    assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
 //
-	.ftrace1
 //	@param excepts may bitwise-or the following:
 //		- `FE_INVALID`
 //		- `FE_DIVBYZERO`

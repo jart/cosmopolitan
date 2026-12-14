@@ -89,6 +89,12 @@ o/$(MODE)/tool/viz/magikarp.o: private			\
 		CFLAGS +=				\
 			$(MATHEMATICAL)
 
+# we don't need ieee math and this helps us get rid of libm calls
+# that way, we get a nice simple x87 program for blinkenlights -r
+o/$(MODE)/tool/viz/deathstar.o: private			\
+		CFLAGS +=				\
+			-ffast-math
+
 $(TOOL_VIZ_OBJS):					\
 		$(BUILD_FILES)				\
 		tool/viz/BUILD.mk

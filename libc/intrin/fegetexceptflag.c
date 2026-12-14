@@ -18,7 +18,12 @@
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include <fenv.h>
 
-int fegetexceptflag(fexcept_t *fp, int mask) {
-  *fp = fetestexcept(mask);
+/**
+ * Stores an implementation-defined representation of the states of the
+ * floating-point status flags indicated by the argument excepts in the
+ * object pointed to by the argument flagp.
+ */
+int fegetexceptflag(fexcept_t *flagp, int excepts) {
+  *flagp = fetestexcept(excepts);
   return 0;
 }

@@ -8,6 +8,7 @@
 -Wno-prio-ctor-dtor
 -Wno-unused-but-set-variable
 -Wunsafe-loop-optimizations
+-Wunused-but-set-variable=1
 -fbranch-target-load-optimize
 -fcx-limited-range
 -fdelete-dead-exceptions

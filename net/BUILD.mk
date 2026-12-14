@@ -5,5 +5,4 @@
 o/$(MODE)/net:	o/$(MODE)/net/finger	\
 		o/$(MODE)/net/http	\
 		o/$(MODE)/net/https	\
-		o/$(MODE)/net/mp3tomidi	\
 		o/$(MODE)/net/turfwar

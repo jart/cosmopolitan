@@ -25,6 +25,8 @@
 #include "libc/intrin/atomic.h"
 #include "libc/intrin/describeflags.h"
 #include "libc/intrin/strace.h"
+#include "libc/macros.h"
+#include "libc/nt/thread.h"
 #include "libc/runtime/syslib.internal.h"
 #include "libc/str/str.h"
 #include "libc/sysv/consts/at.h"
@@ -35,6 +37,20 @@
 #include "libc/thread/thread.h"
 #include "libc/thread/tls.h"
 
+textwindows static errno_t pthread_setname_nt(struct PosixThread *pt,
+                                              const char *name) {
+  char16_t name16[512];
+  axdx_t r = tprecode8to16(name16, ARRAYLEN(name16), name);
+  int64_t hand =
+      pt == _pthread_self() ? GetCurrentThread() : _pthread_syshand(pt);
+  int32_t hr = SetThreadDescription(hand, name16);
+  if (hr < 0)
+    return __errno_windows2linux(hr & 0xffff);
+  if (r.ax + 1 >= ARRAYLEN(name16))
+    return ERANGE;  // name may have been truncated
+  return 0;
+}
+
 static errno_t pthread_setname_impl(struct PosixThread *pt, const char *name) {
   char path[128], *p;
   int e, fd, rc, tid, len;
@@ -42,7 +58,9 @@ static errno_t pthread_setname_impl(struct PosixThread *pt, const char *name) {
   len = strlen(name);
   tid = _pthread_tid(pt);
 
-  if (IsXnuSilicon()) {
+  if (IsWindows()) {
+    return pthread_setname_nt(pt, name);
+  } else if (IsXnuSilicon()) {
     if (pt == _pthread_self()) {
       __syslib->__pthread_setname_np(name);
       return 0;
@@ -134,7 +152,7 @@ static errno_t pthread_setname_impl(struct PosixThread *pt, const char *name) {
  * @return 0 on success, or errno on error
  * @raise ERANGE if length of `name` exceeded system limit, in which
  *    case the name may have still been set with os using truncation
- * @raise ENOSYS on Windows and AMD64-XNU
+ * @raise ENOSYS on AMD64-XNU
  * @see pthread_getname_np()
  */
 errno_t pthread_setname_np(pthread_t thread, const char *name) {

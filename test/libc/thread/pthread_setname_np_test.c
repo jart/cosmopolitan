@@ -35,12 +35,6 @@ void SetUpOnce(void) {
     exit(0);
   }
 
-  if (IsWindows()) {
-    tinyprint(2, program_invocation_short_name,
-              ": no custom thread names on windows\n", NULL);
-    exit(0);
-  }
-
   if (IsLinux() || IsOpenbsd()) {
     char buf[512];
     if (pthread_getname_np(pthread_self(), buf, sizeof(buf)) == ENOSYS) {

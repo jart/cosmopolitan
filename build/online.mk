@@ -23,12 +23,9 @@
 #   - tool/build/runitd.c
 
 .PRECIOUS: o/$(MODE)/%.ok
-o/$(MODE)/%.ok: private .PLEDGE = fattr inet dns
-o/$(MODE)/%.ok:					\
-		o/$(MODE)/tool/build/runit	\
-		o/$(MODE)/tool/build/runitd	\
-		o/$(MODE)/%
-	@$(COMPILE) -wATEST -tT$@ $^ $(HOSTS)
+o/$(MODE)/%.ok: private .SANDBOXED = 0
+o/$(MODE)/%.ok: o/$(MODE)/%
+	@$(COMPILE) -wATEST -tT$@ runit $^ $(HOSTS)
 
 .PHONY:
 o/tiny/tool/build/runit:

@@ -43,7 +43,6 @@ top12 (float x)
    using either a pure polynomial approximation or
    the exponential of a polynomial.
    Worst-case error is 1.09ulps at 0x1.c111acp-1.  */
-__target_clones("fma")
 float
 erff (float x)
 {

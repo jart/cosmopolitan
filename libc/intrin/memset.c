@@ -46,13 +46,10 @@ static void *memset_sse(char *p, char c, size_t n) {
 
 #if defined(__x86_64__) && !defined(__chibicc__)
 _Microarchitecture("avx") static void *memset_avx(char *p, char c, size_t n) {
-  char *t;
   xmm_t v = {c, c, c, c, c, c, c, c, c, c, c, c, c, c, c, c};
   if (n <= 32) {
     *(xmm_t *)(p + n - 16) = v;
     *(xmm_t *)p = v;
-  } else if (n >= 1024 && X86_HAVE(ERMS)) {
-    asm("rep stosb" : "=D"(t), "+c"(n), "=m"(*(char(*)[n])p) : "0"(p), "a"(c));
   } else {
     if (n < kHalfCache3 || !kHalfCache3) {
       do {

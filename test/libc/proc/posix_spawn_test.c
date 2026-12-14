@@ -348,6 +348,31 @@ TEST(posix_spawn, sigchld) {
   ASSERT_SYS(0, 0, sigprocmask(SIG_SETMASK, &oldmask, 0));
 }
 
+TEST(posix_spawn, sigchld_vfork) {
+  posix_spawnattr_t sa;
+  struct sigaction newsa, oldsa;
+  sigset_t oldmask, blocksigchld, unblockall;
+  char *prog = GetProgramExecutableName();
+  char *args[] = {prog, NULL};
+  char *envs[] = {"THE_DOGE=42", NULL};
+  newsa.sa_flags = SA_SIGINFO;
+  newsa.sa_sigaction = OnSigchld;
+  sigemptyset(&newsa.sa_mask);
+  ASSERT_SYS(0, 0, sigaction(SIGCHLD, &newsa, &oldsa));
+  sigemptyset(&blocksigchld);
+  sigaddset(&blocksigchld, SIGCHLD);
+  ASSERT_SYS(0, 0, sigprocmask(SIG_BLOCK, &blocksigchld, &oldmask));
+  ASSERT_EQ(0, posix_spawnattr_init(&sa));
+  EXPECT_EQ(0, posix_spawnattr_setflags(&sa, POSIX_SPAWN_USEVFORK));
+  EXPECT_EQ(0, posix_spawn(&sigchld_pid, prog, NULL, &sa, args, envs));
+  sigemptyset(&unblockall);
+  EXPECT_SYS(EINTR, -1, sigsuspend(&unblockall));
+  EXPECT_TRUE(sigchld_got_signal);
+  EXPECT_SYS(0, 0, sigaction(SIGCHLD, &oldsa, 0));
+  ASSERT_SYS(0, 0, sigprocmask(SIG_SETMASK, &oldmask, 0));
+  ASSERT_EQ(0, posix_spawnattr_destroy(&sa));
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 
 void ForkExecveWait(const char *prog) {
@@ -380,6 +405,36 @@ void PosixSpawnWait(const char *prog) {
   ASSERT_EQ(42, WEXITSTATUS(ws));
 }
 
+void PosixSpawnWaitVfork(const char *prog) {
+  int ws, pid;
+  posix_spawnattr_t sa;
+  ASSERT_EQ(0, posix_spawnattr_init(&sa));
+  ASSERT_EQ(0, posix_spawnattr_setflags(
+                   &sa, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_USEVFORK));
+  char *args[] = {(char *)prog, 0};
+  char *envs[] = {0};
+  ASSERT_EQ(0, posix_spawn(&pid, prog, NULL, NULL, args, envs));
+  ASSERT_NE(-1, waitpid(pid, &ws, 0));
+  ASSERT_TRUE(WIFEXITED(ws));
+  ASSERT_EQ(42, WEXITSTATUS(ws));
+  ASSERT_EQ(0, posix_spawnattr_destroy(&sa));
+}
+
+void PosixSpawnWaitFork(const char *prog) {
+  int ws, pid;
+  posix_spawnattr_t sa;
+  ASSERT_EQ(0, posix_spawnattr_init(&sa));
+  ASSERT_EQ(0, posix_spawnattr_setflags(
+                   &sa, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_USEFORK));
+  char *args[] = {(char *)prog, 0};
+  char *envs[] = {0};
+  ASSERT_EQ(0, posix_spawn(&pid, prog, NULL, NULL, args, envs));
+  ASSERT_NE(-1, waitpid(pid, &ws, 0));
+  ASSERT_TRUE(WIFEXITED(ws));
+  ASSERT_EQ(42, WEXITSTATUS(ws));
+  ASSERT_EQ(0, posix_spawnattr_destroy(&sa));
+}
+
 BENCH(posix_spawn, bench) {
   long n = 1L * 1000 * 1000;
   memset(gc(malloc(n)), -1, n);
@@ -395,16 +450,21 @@ BENCH(posix_spawn, bench) {
           GetSize("life"), GetSize("life.elf"));
   ForkExecveWait("./life");
   EZBENCH2("posix_spawn life", donothing, PosixSpawnWait("./life"));
+  EZBENCH2("posix_fork life", donothing, PosixSpawnWaitFork("./life"));
+  EZBENCH2("posix_vfork life", donothing, PosixSpawnWaitVfork("./life"));
   EZBENCH2("vfork life", donothing, VforkExecveWait("./life"));
   EZBENCH2("fork life", donothing, ForkExecveWait("./life"));
   if (IsWindows()) {
     EZBENCH2("posix_spawn life-pe", donothing, PosixSpawnWait("./life-pe"));
+    EZBENCH2("posix_fork life-pe", donothing, PosixSpawnWaitFork("./life-pe"));
+    EZBENCH2("posix_vfork life-pe", donothing,
+             PosixSpawnWaitVfork("./life-pe"));
     EZBENCH2("vfork life-pe", donothing, VforkExecveWait("./life-pe"));
     EZBENCH2("fork life-pe", donothing, ForkExecveWait("./life-pe"));
   }
   if (IsXnu() || IsWindows() || IsMetal())
     return;
-  EZBENCH2("posix_spawn life.elf", donothing, PosixSpawnWait("./life.elf"));
+  EZBENCH2("posix_spaw life.elf", donothing, PosixSpawnWait("./life.elf"));
   EZBENCH2("vfork life.elf", donothing, VforkExecveWait("./life.elf"));
   EZBENCH2("fork life.elf", donothing, ForkExecveWait("./life.elf"));
 #ifdef __x86_64__

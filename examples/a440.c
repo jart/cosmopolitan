@@ -55,7 +55,7 @@ int main() {
       frames = SAMPLING_RATE - g;
     for (int f = 0; f < frames; ++f) {
       float t = (float)g++ / SAMPLING_RATE;
-      float s = sinf(2 * M_PIf * WAVE_INTERVAL * t);
+      float s = sinf(2 * 3.14159265358979323846f * WAVE_INTERVAL * t);
       for (int c = 0; c < CHANNELS; c++)
         buf[f * CHANNELS + c] = s * LOUDNESS;
     }

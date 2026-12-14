@@ -55,9 +55,10 @@
 int accept4(int fd, struct sockaddr *opt_out_addr, uint32_t *opt_inout_addrsize,
             int flags) {
   int rc;
-  struct sockaddr_storage ss = {0};
+  struct sockaddr_storage ss;
   BEGIN_CANCELATION_POINT;
 
+  memset(&ss, 0, sizeof(ss));
   if (__isfdkind(fd, kFdZip)) {
     rc = enotsock();
   } else if (!IsWindows()) {

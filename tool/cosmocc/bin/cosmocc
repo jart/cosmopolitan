@@ -12,7 +12,7 @@ TMPDIR=${TMPDIR:-/tmp}
 if [ "$1" = "--version" ]; then
 cat <<EOF
 $PROG (GCC) $GCC_VERSION
-Copyright (c) 2024 Justine Alexandra Roberts Tunney
+Copyright (c) 2026 Justin Alexander Roberts Tunney
 Cosmopolitan Libc and LLVM libcxx/compiler-rt are subject to non-GPL
 notice licenses, e.g. ISC, MIT, etc. Your compiled programs must embed
 our copyright notices. This toolchain is configured to do so by default.

@@ -129,9 +129,10 @@ errno_t pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
   uint64_t muword = atomic_load_explicit(&mutex->_word, memory_order_relaxed);
 
   // check that mutex is held by caller
-  if (IsModeDbg() || MUTEX_TYPE(muword) == PTHREAD_MUTEX_ERRORCHECK)
-    if (__deadlock_tracked(mutex) == 0)
-      return EPERM;
+  if (!IsTiny())
+    if (IsModeDbg() || MUTEX_TYPE(muword) == PTHREAD_MUTEX_ERRORCHECK)
+      if (__deadlock_tracked(mutex) == 0)
+        return EPERM;
 
   // if the cond is process shared then the mutex needs to be too
   if ((cond->_pshared == PTHREAD_PROCESS_SHARED) ^

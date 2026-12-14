@@ -182,6 +182,13 @@ o/$(MODE)/third_party/sqlite3/parse.o: private				\
 		CFLAGS +=						\
 			-fpie
 
+# gcc -O3 unrolls the varint copy in balance_quick() without noticing
+# that it stops after 9 bytes, so it thinks aBalanceQuickSpace overflows
+o/$(MODE)/third_party/sqlite3/btree.o					\
+o/$(MODE)/third_party/sqlite3/btree.shell.o: private			\
+		CFLAGS +=						\
+			-Wno-stringop-overflow
+
 o/$(MODE)/third_party/sqlite3/shell.o: private QUOTA = -C32 -L180
 o/$(MODE)/third_party/sqlite3/fts5.o: private QUOTA = -C32
 o/$(MODE)/third_party/sqlite3/fts5.shell.o: private QUOTA = -C32 -L180

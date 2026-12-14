@@ -24,14 +24,13 @@ __static_yoink("usr/share/ssl/root/amazon.pem");
 __static_yoink("usr/share/ssl/root/certum.pem");
 __static_yoink("usr/share/ssl/root/comodo.pem");
 __static_yoink("usr/share/ssl/root/digicert.pem");
-__static_yoink("usr/share/ssl/root/geotrust.pem");
 __static_yoink("usr/share/ssl/root/globalsign.pem");
 __static_yoink("usr/share/ssl/root/godaddy.pem");
 __static_yoink("usr/share/ssl/root/google.pem");
 __static_yoink("usr/share/ssl/root/isrg.pem");
 __static_yoink("usr/share/ssl/root/quovadis.pem");
-__static_yoink("usr/share/ssl/root/redbean.pem");
+__static_yoink("usr/share/ssl/root/sectigo.pem");
 __static_yoink("usr/share/ssl/root/starfield.pem");
-__static_yoink("usr/share/ssl/root/verisign.pem");
+__static_yoink("usr/share/ssl/root/usertrust.pem");
 
 char ssl_root_support;

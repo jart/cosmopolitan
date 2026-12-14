@@ -287,17 +287,18 @@ fetch() {
 OLD=$PWD
 cd "$OUTDIR/"
 if [ ! -x bin/x86_64-linux-cosmo-gcc ]; then
-  fetch https://cosmo.zip/pub/superconfigure/z0.0.70/aarch64-gcc.zip 354aa2bf07c1faea75a29c2c5ad2bdeb58defc1654dca54e8c0f4bbd78ee88e3 &
-  fetch https://cosmo.zip/pub/superconfigure/z0.0.70/x86_64-gcc.zip 5afb341f1e364efe7c5eb9e0a4f64eafe723792b78bf658314c0c8bcf0abb682 &
-  fetch https://cosmo.zip/pub/superconfigure/z0.0.70/llvm.zip 58078dfc3a531c192e07dc1151cc36bd929217a73a492bfaaffcc38f520f2d18 &
-  wait
-  unzip aarch64-gcc.zip &
-  unzip x86_64-gcc.zip &
-  unzip llvm.zip bin/clang-23 bin/clang-format &
-  wait
-  rm -f aarch64-gcc.zip
-  rm -f x86_64-gcc.zip
-  rm -f llvm.zip
+  # fetch https://cosmo.zip/pub/superconfigure/z0.0.70/aarch64-gcc.zip 354aa2bf07c1faea75a29c2c5ad2bdeb58defc1654dca54e8c0f4bbd78ee88e3 &
+  # fetch https://cosmo.zip/pub/superconfigure/z0.0.70/x86_64-gcc.zip 5afb341f1e364efe7c5eb9e0a4f64eafe723792b78bf658314c0c8bcf0abb682 &
+  # fetch https://cosmo.zip/pub/superconfigure/z0.0.70/llvm.zip 58078dfc3a531c192e07dc1151cc36bd929217a73a492bfaaffcc38f520f2d18 &
+  # wait
+  # unzip aarch64-gcc.zip &
+  # unzip x86_64-gcc.zip &
+  # unzip llvm.zip bin/clang-23 bin/clang-format &
+  # wait
+  # rm -f aarch64-gcc.zip
+  # rm -f x86_64-gcc.zip
+  # rm -f llvm.zip
+  unzip /opt/protocosmocc-5.1.0.zip
   mv bin/clang-23 libexec/clang  # use `cosmocc -mclang` instead
 fi
 rm -f bin/*-cpp
@@ -305,7 +306,6 @@ rm -f bin/*-gcc-*
 rm -f bin/*-gprof
 rm -f bin/*-strings
 cd "$OLD"
-$APE $DEDUPE -s "$OUTDIR/"
 
 for arch in $AMD64 $ARM64; do
   mkdir -p "$OUTDIR/$arch-linux-cosmo/lib/"
@@ -409,3 +409,6 @@ for x in make ctags; do
     o/$AMD64/third_party/$x/$x.dbg \
     o/$ARM64/third_party/$x/$x.dbg
 done
+mv "$OUTDIR/bin/make" "$OUTDIR/bin/gmake"
+
+$APE $DEDUPE -s "$OUTDIR/"

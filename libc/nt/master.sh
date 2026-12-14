@@ -304,8 +304,6 @@ imp	'TryAcquireSRWLockExclusive'				TryAcquireSRWLockExclusive				kernel32	1
 imp	'TryAcquireSRWLockShared'				TryAcquireSRWLockShared					kernel32	1
 imp	'TryEnterCriticalSection'				TryEnterCriticalSection					kernel32	1
 imp	'UnlockFile'						UnlockFile						kernel32	5
-imp	'UnmapViewOfFile2'					UnmapViewOfFile2					kernel32	2
-imp	'UnmapViewOfFileEx'					UnmapViewOfFileEx					kernel32	3
 imp	'UpdateProcThreadAttribute'				UpdateProcThreadAttribute				kernel32	7
 imp	'VirtualFree'						VirtualFree						kernel32	3
 imp	'VirtualLock'						VirtualLock						kernel32	2
@@ -699,6 +697,8 @@ imp	'WakeByAddressSingle'					WakeByAddressSingle					API-MS-Win-Core-Synch-l1-2
 #	Name							Actual							DLL					Arity
 imp	'MapViewOfFile3'					MapViewOfFile3						API-MS-Win-Core-Memory-l1-1-6		9
 imp	'VirtualAlloc2'						VirtualAlloc2						API-MS-Win-Core-Memory-l1-1-6		7
+imp	'UnmapViewOfFile2'					UnmapViewOfFile2					API-MS-Win-Core-Memory-l1-1-6		3
+imp	'UnmapViewOfFileEx'					UnmapViewOfFileEx					API-MS-Win-Core-Memory-l1-1-6		2
 
 # API-MS-Win-Core-Realtime-l1-1-1.dll (Windows 10+)
 #

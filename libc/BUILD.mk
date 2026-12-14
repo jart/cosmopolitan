@@ -23,6 +23,7 @@ libc/isystem/clzerointrin.h \
 libc/isystem/complex.h \
 libc/isystem/cosmo.h \
 libc/isystem/cosmoaudio.h \
+libc/isystem/cosmomath.h \
 libc/isystem/cosmotime.h \
 libc/isystem/cpio.h \
 libc/isystem/cpuid.h \

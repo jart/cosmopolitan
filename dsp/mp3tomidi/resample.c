@@ -133,8 +133,7 @@ static int polyphase_init(struct polyphase *p, double src_rate, double dst_rate,
   return 1;
 }
 
-__target_clones("fma") static float dot_f32(const float *x, const float *y,
-                                            int n) {
+static float dot_f32(const float *x, const float *y, int n) {
   float acc = 0.0f;
 #pragma omp simd reduction(+ : acc)
   for (int i = 0; i < n; ++i)

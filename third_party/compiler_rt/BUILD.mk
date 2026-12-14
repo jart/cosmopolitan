@@ -11,8 +11,12 @@ THIRD_PARTY_COMPILER_RT_A_FILES :=				\
 	$(wildcard third_party/compiler_rt/nexgen32e/*)
 THIRD_PARTY_COMPILER_RT_A_HDRS = $(filter %.h,$(THIRD_PARTY_COMPILER_RT_A_FILES))
 THIRD_PARTY_COMPILER_RT_A_INCS = $(filter %.inc,$(THIRD_PARTY_COMPILER_RT_A_FILES))
-THIRD_PARTY_COMPILER_RT_A_SRCS_S = $(filter %.S,$(THIRD_PARTY_COMPILER_RT_A_FILES))
+THIRD_PARTY_COMPILER_RT_A_SRCS_S = $(filter-out %/sme-abi.S,$(filter %.S,$(THIRD_PARTY_COMPILER_RT_A_FILES)))
 THIRD_PARTY_COMPILER_RT_A_SRCS_C = $(filter %.c,$(THIRD_PARTY_COMPILER_RT_A_FILES))
+
+ifeq ($(ARCH), aarch64)
+THIRD_PARTY_COMPILER_RT_A_SRCS_S += third_party/compiler_rt/sme-abi.S
+endif
 
 THIRD_PARTY_COMPILER_RT_A_SRCS =				\
 	$(THIRD_PARTY_COMPILER_RT_A_SRCS_S)			\
@@ -50,6 +54,8 @@ $(THIRD_PARTY_COMPILER_RT_A_OBJS): private			\
 
 # these assembly files are safe to build on aarch64
 o/$(MODE)/third_party/compiler_rt/comprt.o: third_party/compiler_rt/comprt.S
+	@$(COMPILE) -AOBJECTIFY.S $(OBJECTIFY.S) $(OUTPUT_OPTION) -c $<
+o/$(MODE)/third_party/compiler_rt/sme-abi.o: third_party/compiler_rt/sme-abi.S
 	@$(COMPILE) -AOBJECTIFY.S $(OBJECTIFY.S) $(OUTPUT_OPTION) -c $<
 
 THIRD_PARTY_COMPILER_RT_LIBS = $(foreach x,$(THIRD_PARTY_COMPILER_RT_ARTIFACTS),$($(x)))

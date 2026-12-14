@@ -18,7 +18,7 @@ TOOL_BUILD_COMS =							\
 	$(TOOL_BUILD_SRCS:%.c=o/$(MODE)/%)
 
 TOOL_BUILD_CHECKS =							\
-	$(TOOL_BUILD).pkg						\
+	o/$(MODE)/tool/build/build.pkg					\
 	$(TOOL_BUILD_HDRS:%=o/$(MODE)/%.ok)
 
 TOOL_BUILD_DIRECTDEPS =							\

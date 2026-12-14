@@ -53,6 +53,7 @@
 #include "libc/nt/thread.h"
 #include "libc/nt/thunk/msabi.h"
 #include "libc/nt/winsock.h"
+#include "libc/proc/ntspawn.h"
 #include "libc/proc/proc.h"
 #include "libc/runtime/internal.h"
 #include "libc/runtime/runtime.h"
@@ -228,7 +229,7 @@ textwindows static int sys_fork_nt_parent(int child_pid, intptr_t hStopEvent) {
   char16_t *cwd = sys_fork_nt_malloc(PATH_MAX * sizeof(char16_t));
   GetCurrentDirectory(PATH_MAX, cwd);
   if (!CreateProcess(prog, 0, 0, 0, true,
-                     __get_pib()->dwCreationFlags | kNtCreateSuspended |
+                     __get_creation_flags_nt() | kNtCreateSuspended |
                          kNtInheritParentAffinity |
                          kNtCreateUnicodeEnvironment |
                          GetPriorityClass(GetCurrentProcess()),

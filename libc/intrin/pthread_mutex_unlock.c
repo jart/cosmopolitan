@@ -116,13 +116,16 @@ dontinline static errno_t pthread_mutex_unlock_impl(pthread_mutex_t *mutex) {
   uint64_t word = atomic_load_explicit(&mutex->_word, memory_order_relaxed);
 
   // check if mutex isn't held by calling thread
-  if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK || IsModeDbg()) {
-    if (__deadlock_tracked(mutex) == 0) {
-      if (IsModeDbg() && MUTEX_TYPE(word) != PTHREAD_MUTEX_ERRORCHECK) {
-        kprintf("error: unlock mutex not owned by calling thread: %t\n", mutex);
-        DebugBreak();
+  if (!IsTiny()) {
+    if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK || IsModeDbg()) {
+      if (__deadlock_tracked(mutex) == 0) {
+        if (IsModeDbg() && MUTEX_TYPE(word) != PTHREAD_MUTEX_ERRORCHECK) {
+          kprintf("error: unlock mutex not owned by calling thread: %t\n",
+                  mutex);
+          DebugBreak();
+        }
+        return EPERM;
       }
-      return EPERM;
     }
   }
 
@@ -146,24 +149,23 @@ dontinline static errno_t pthread_mutex_unlock_impl(pthread_mutex_t *mutex) {
   // use superior mutexes if possible
   if (MUTEX_PSHARED(word) == PTHREAD_PROCESS_PRIVATE &&  //
       _weaken(nsync_mu_unlock)) {
-    // on apple silicon we should just put our faith in ulock
-    // otherwise *nsync gets struck down by the eye of sauron
-    if (!IsXnuSilicon()) {
-      _weaken(nsync_mu_unlock)((nsync_mu *)mutex->_nsync);
-      if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK || IsModeDbg()) {
-        __deadlock_untrack(mutex);
-      } else {
-        mutex->_unlock = pthread_mutex_unlock_nsync;
-      }
-      return 0;
+    _weaken(nsync_mu_unlock)((nsync_mu *)mutex->_nsync);
+    if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK || IsModeDbg()) {
+      if (IsTiny())
+        return EINVAL;
+      __deadlock_untrack(mutex);
+    } else {
+      mutex->_unlock = pthread_mutex_unlock_nsync;
     }
+    return 0;
   }
 #endif
 
   // implement barebones normal mutexes
   pthread_mutex_unlock_drepper(&mutex->_futex, MUTEX_PSHARED(word));
-  if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK || IsModeDbg())
-    __deadlock_untrack(mutex);
+  if (!IsTiny())
+    if (MUTEX_TYPE(word) == PTHREAD_MUTEX_ERRORCHECK || IsModeDbg())
+      __deadlock_untrack(mutex);
   return 0;
 }
 

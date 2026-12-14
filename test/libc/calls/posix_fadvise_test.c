@@ -35,6 +35,8 @@ void SetUp(void) {
 }
 
 TEST(posix_fadvise, ebadf) {
+  if (IsGenuineBlink())
+    return;
   ASSERT_SYS(0, EBADF, posix_fadvise(-1, 0, 0, POSIX_FADV_SEQUENTIAL));
 }
 

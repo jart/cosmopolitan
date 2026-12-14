@@ -88,6 +88,22 @@ const char *__cpu_march(unsigned subtype) {
       return "arrowlake-s";
     case INTEL_COREI7_PANTHERLAKE:
       return "pantherlake";
+    case AMDFAM1AH_ZNVER5:
+      return "znver5";
+    case INTEL_COREI7_DIAMONDRAPIDS:
+      return "diamondrapids";
+    case INTEL_COREI7_NOVALAKE:
+      return "novalake";
+    case AMDFAM1AH_ZNVER6:
+      return "znver6";
+    case HYGONFAM18H_C86_4G_M4:
+      return "c86-4g-m4";
+    case HYGONFAM18H_C86_4G_M6:
+      return "c86-4g-m6";
+    case HYGONFAM18H_C86_4G_M7:
+      return "c86-4g-m7";
+    case HYGONFAM18H_C86_4G_M8:
+      return "c86-4g-m8";
     default:
       return 0;
   }

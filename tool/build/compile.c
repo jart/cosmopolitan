@@ -414,7 +414,11 @@ bool HasFlag(const char *flags, const char *s) {
 bool IsGccOnlyFlag(const char *s) {
   if (s[0] == '-') {
     if (s[1] == 'f') {
-      if (startswith(s, "-ffixed-"))
+      // clang supports -ffixed-xN on aarch64, which cosmo needs since
+      // x28 is the tls register and x18 is reserved by apple. if they
+      // get dropped, clang code will clobber x28 and crash on __get_tls
+      if (startswith(s, "-ffixed-") &&
+          !(s[8] == 'x' && '0' <= s[9] && s[9] <= '9'))
         return true;
       if (startswith(s, "-fcall-saved"))
         return true;

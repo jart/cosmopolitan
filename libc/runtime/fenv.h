@@ -6,9 +6,9 @@
 #define __FE_DENORM   2
 #define FE_DIVBYZERO  4
 #define FE_OVERFLOW   8
-#define FE_UNDERFLOW  16
-#define FE_INEXACT    32
-#define FE_ALL_EXCEPT 63
+#define FE_UNDERFLOW  0x10
+#define FE_INEXACT    0x20
+#define FE_ALL_EXCEPT 0x3f
 #define FE_TONEAREST  0x0000
 #define FE_DOWNWARD   0x0400
 #define FE_UPWARD     0x0800

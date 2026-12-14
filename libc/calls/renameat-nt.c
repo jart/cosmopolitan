@@ -19,10 +19,16 @@
 #include "libc/calls/syscall-nt.internal.h"
 #include "libc/calls/syscall_support-nt.internal.h"
 #include "libc/limits.h"
+#include "libc/nt/createfile.h"
+#include "libc/nt/enum/accessmask.h"
+#include "libc/nt/enum/creationdisposition.h"
 #include "libc/nt/enum/fileflagandattributes.h"
+#include "libc/nt/enum/fileinfobyhandleclass.h"
+#include "libc/nt/enum/filesharemode.h"
 #include "libc/nt/enum/movefileexflags.h"
 #include "libc/nt/errors.h"
 #include "libc/nt/files.h"
+#include "libc/nt/process.h"
 #include "libc/nt/runtime.h"
 #include "libc/runtime/stack.h"
 #include "libc/str/str.h"
@@ -31,6 +37,68 @@
 textwindows static bool IsDirectory(uint32_t dwFileAttrs) {
   return (dwFileAttrs & kNtFileAttributeDirectory) &&
          !(dwFileAttrs & kNtFileAttributeReparsePoint);
+}
+
+// similar to unlinkat() we need to explicitly check if we have
+// permission to add or remove an entry from a directory
+textwindows static bool IsParentReadonly(char16_t *path) {
+  int n = strlen16(path);
+  if (!n || path[n - 1] == '\\')
+    return false;
+  while (n && path[n - 1] != '\\')
+    --n;
+  while (n && path[n - 1] == '\\')
+    --n;
+  char16_t save = path[n];
+  path[n] = 0;
+  uint32_t attr = GetFileAttributes(path);
+  path[n] = save;
+  return attr != -1u && (attr & kNtFileAttributeReadonly);
+}
+
+#define kNtFileRenameFlagReplaceIfExists        0x01
+#define kNtFileRenameFlagPosixSemantics         0x02
+#define kNtFileRenameFlagIgnoreReadonlyAttribute 0x40
+
+struct NtFileRenameInfoEx {
+  uint32_t Flags;
+  int64_t RootDirectory;
+  uint32_t FileNameLength;
+  char16_t FileName[PATH_MAX];
+};
+
+// renames file with posix semantics, which unlike MoveFileEx() is able
+// to replace a file that other processes have open, so long as they've
+// opened it with kNtFileShareDelete (as cosmo does). they'll still see
+// the old file contents. this requires windows 10 and ntfs. if it's not
+// supported then this returns false and sets kNtErrorInvalidParameter.
+textwindows static bool RenamePosix(const char16_t *oldpath16,
+                                    const char16_t *newpath16,
+                                    struct NtFileRenameInfoEx *info) {
+  uint32_t n;
+  if (!(n = GetFullPathName(newpath16, PATH_MAX, info->FileName, 0)) ||
+      n >= PATH_MAX) {
+    SetLastError(kNtErrorInvalidParameter);
+    return false;
+  }
+  info->Flags = kNtFileRenameFlagReplaceIfExists |
+                kNtFileRenameFlagPosixSemantics |
+                kNtFileRenameFlagIgnoreReadonlyAttribute;
+  info->RootDirectory = 0;
+  info->FileNameLength = n * sizeof(char16_t);
+  int64_t h;
+  if ((h = CreateFile(
+           oldpath16, kNtDelete | kNtSynchronize,
+           kNtFileShareRead | kNtFileShareWrite | kNtFileShareDelete, 0,
+           kNtOpenExisting,
+           kNtFileFlagBackupSemantics | kNtFileFlagOpenReparsePoint, 0)) == -1)
+    return false;
+  bool ok = SetFileInformationByHandle(h, kNtFileRenameInfoEx, info,
+                                       sizeof(*info));
+  uint32_t err = GetLastError();
+  CloseHandle(h);
+  SetLastError(err);
+  return ok;
 }
 
 textwindows int sys_renameat_nt(int olddirfd, const char *oldpath, int newdirfd,
@@ -42,31 +110,19 @@ textwindows int sys_renameat_nt(int olddirfd, const char *oldpath, int newdirfd,
   struct {
     char16_t oldpath16[PATH_MAX];
     char16_t newpath16[PATH_MAX];
+    struct NtFileRenameInfoEx info;
   } M;
   CheckLargeStackAllocation(&M, sizeof(M));
 #pragma GCC pop_options
 
   // translate unix to windows paths
-  int n;
-  if (((n = __mkntpathat(olddirfd, oldpath, M.oldpath16)) == -1) ||
+  if (__mkntpathat(olddirfd, oldpath, M.oldpath16) == -1 ||
       __mkntpathat(newdirfd, newpath, M.newpath16) == -1)
     return -1;
 
-  // similar to unlinkat() we need to explicitly check if we have
-  // permission to delete an entry from a directory
-  if (n && M.oldpath16[n - 1] != '\\') {
-    while (n && M.oldpath16[n - 1] != '\\')
-      --n;
-    while (n && M.oldpath16[n - 1] == '\\')
-      --n;
-    char16_t save = M.oldpath16[n];
-    M.oldpath16[n] = 0;
-    uint32_t attr;
-    if ((attr = GetFileAttributes(M.oldpath16)) != -1u)
-      if (attr & kNtFileAttributeReadonly)
-        return eacces();
-    M.oldpath16[n] = save;
-  }
+  // check directory write permission
+  if (IsParentReadonly(M.oldpath16) || IsParentReadonly(M.newpath16))
+    return eacces();
 
   // simulate unix directory status errors
   uint32_t oldattr = GetFileAttributes(M.oldpath16);
@@ -83,8 +139,19 @@ textwindows int sys_renameat_nt(int olddirfd, const char *oldpath, int newdirfd,
   }
 
   // rename the file
-  if (!MoveFileEx(M.oldpath16, M.newpath16, kNtMovefileReplaceExisting))
-    return __fix_enotdir2(-1, M.oldpath16, M.newpath16);
+  if (!RenamePosix(M.oldpath16, M.newpath16, &M.info)) {
+    switch (GetLastError()) {
+      case kNtErrorInvalidParameter:
+      case kNtErrorInvalidFunction:
+      case kNtErrorNotSupported:
+        // filesystem (e.g. fat32) or windows version doesn't support it
+        if (MoveFileEx(M.oldpath16, M.newpath16, kNtMovefileReplaceExisting))
+          break;
+        // fallthrough
+      default:
+        return __fix_enotdir2(__winerr(), M.oldpath16, M.newpath16);
+    }
+  }
 
   // we're done
   return 0;

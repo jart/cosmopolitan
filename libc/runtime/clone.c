@@ -24,6 +24,7 @@
 #include "libc/errno.h"
 #include "libc/intrin/asmflag.h"
 #include "libc/intrin/atomic.h"
+#include "libc/intrin/weaken.h"
 #include "libc/intrin/ulock.h"
 #include "libc/limits.h"
 #include "libc/mem/alloca.h"
@@ -72,6 +73,8 @@ struct CloneArgs {
 
 int sys_set_tls(uintptr_t, void *);
 int __stack_call(void *, int, long, long, int (*)(void *), long);
+errno_t __dlopen_clone(int (*)(void *), char *, size_t, void *, void *,
+                       atomic_int *, atomic_int *);
 
 #ifdef __x86_64__
 
@@ -465,10 +468,22 @@ dontinstrument static void *SiliconThreadMain(void *arg) {
   struct CloneArgs *wt = arg;
   atomic_int *ctid = wt->ctid;
   int tid = atomic_load_explicit(ctid, memory_order_relaxed);
+  // apple libc may expect x28 to be preserved, since it's a callee
+  // saved register, which gcc won't do due to -ffixed-x28
+  long saved_x28;
+  asm volatile("mov\t%0,x28" : "=r"(saved_x28));
   asm volatile("mov\tx28,%0" : /* no outputs */ : "r"(wt->tls));
+  // so libc/sysv/tlsasm.S can find our tib once cosmo_dlopen() is used
+  if (__tls_xnu_key)
+    __syslib->__pthread_setspecific(__tls_xnu_key - 1, wt->tls);
   __stack_call(wt->arg, tid, 0, 0, wt->func, wt->sp);
+  // our tib may be freed once ctid is zero, so apple must not pass it
+  // to the key destructor
+  if (__tls_xnu_key)
+    __syslib->__pthread_setspecific(__tls_xnu_key - 1, 0);
   atomic_store_explicit(ctid, 0, memory_order_release);
   ulock_wake(UL_COMPARE_AND_WAIT | ULF_WAKE_ALL, ctid, 0);
+  asm volatile("mov\tx28,%0" : /* no outputs */ : "r"(saved_x28));
   return 0;
 }
 
@@ -562,6 +577,13 @@ errno_t __clone(void *func, void *stk, size_t stksz, int flags, void *arg,
 
   if (!__isthreaded)
     __isthreaded = 1;
+
+  // once cosmo_dlopen() has loaded the system libc, we use it to create
+  // threads so it's possible for them to call foreign functions
+  if (_weaken(__dlopen_clone) && __tls_foreign &&
+      (err = _weaken(__dlopen_clone)(func, stk, stksz, arg, tls, ptid,
+                                     ctid)) != -1)
+    return err;
 
   if (IsLinux()) {
     err = CloneLinux(func, stk, stksz, flags, arg, tls, ptid, ctid);

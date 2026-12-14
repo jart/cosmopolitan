@@ -121,6 +121,15 @@ static unsigned long ParseMask(const char *str) {
  * arch_prctl() function. However, such programs might not be portable
  * and your `errno` variable also won't be thread safe anymore.
  */
+#ifdef __aarch64__
+void __tls_foreign_dtor(void *);
+// called by apple libc when a thread exits, if its tsd slot is set
+static void __tls_xnu_dtor(void *tp) {
+  if (_weaken(__tls_foreign_dtor))
+    _weaken(__tls_foreign_dtor)(tp);
+}
+#endif
+
 textstartup void __enable_tls(void) {
 
   // Here's the layout we're currently using:
@@ -276,6 +285,16 @@ textstartup void __enable_tls(void) {
   // ask the operating system to change the x86 segment register
   if (IsWindows())
     __tls_index = TlsAlloc();
+#ifdef __aarch64__
+  // reserve a pthread tsd slot, so cosmo_dlopen() can stop trusting x28
+  if (IsXnuSilicon() && __syslib->__version >= 11) {
+    unsigned long key;
+    if (!__syslib->__pthread_key_create(&key, __tls_xnu_dtor)) {
+      __tls_index = key * sizeof(void *);
+      __tls_xnu_key = key + 1;
+    }
+  }
+#endif
   __set_tls(tib);
 
   // we are now allowed to use tls

@@ -17,6 +17,7 @@
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "dsp/audio/cosmoaudio/cosmoaudio.h"
+#include "dsp/audio/describe.h"
 #include "dsp/midi/midisynth.h"
 #include "dsp/midi/smf.h"
 #include "libc/calls/struct/sigaction.h"
@@ -194,7 +195,9 @@ int main(int argc, char *argv[]) {
   cao.channels = flag_channels;
   status = cosmoaudio_open(&ca, &cao);
   if (status != COSMOAUDIO_SUCCESS) {
-    fprintf(stderr, "failed to open speaker: %d\n", status);
+    char sbuf[64];
+    fprintf(stderr, "failed to open speaker: %s\n",
+            cosmoaudio_describe_status(sbuf, 64, status));
     exit(1);
   }
 

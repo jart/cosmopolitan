@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ -n "$NM" ]; then
+  exec "$NM" "$@"
+fi
+BIN=${0%/*}
+exec "$BIN/binutil" nm "$@"

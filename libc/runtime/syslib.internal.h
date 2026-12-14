@@ -12,7 +12,7 @@ COSMOPOLITAN_C_START_
 
 #define SYSLIB_MAGIC ('s' | 'l' << 8 | 'i' << 16 | 'b' << 24)
 
-#define SYSLIB_VERSION 10 /* sync with ape/ape-m1.c */
+#define SYSLIB_VERSION 11 /* sync with ape/ape-m1.c */
 
 /* if this number increases, then everyone on macos arm will need to
    reinstall ape loader in order to run newer ape binaries so please
@@ -86,6 +86,11 @@ struct Syslib {
   long (*__sysctl)(int *, unsigned, void *, size_t *, void *, size_t);
   long (*__sysctlbyname)(const char *, void *, size_t *, void *, size_t);
   long (*__sysctlnametomib)(const char *, int *, size_t *);
+  /* v11 (2026-12-13) */
+  int (*__pthread_key_create)(unsigned long *, void (*)(void *));
+  int (*__pthread_key_delete)(unsigned long);
+  void *(*__pthread_getspecific)(unsigned long);
+  int (*__pthread_setspecific)(unsigned long, const void *);
 };
 
 extern struct Syslib *__syslib;

@@ -9,7 +9,7 @@ TOOL_CHAT_HDRS = $(filter %.h,$(TOOL_CHAT_FILES))
 TOOL_CHAT_BINS = $(TOOL_CHAT_COMS) $(TOOL_CHAT_COMS:%=%.dbg)
 TOOL_CHAT_OBJS = $(TOOL_CHAT_SRCS:%.c=o/$(MODE)/%.o)
 TOOL_CHAT_COMS = $(TOOL_CHAT_SRCS:%.c=o/$(MODE)/%)
-TOOL_CHAT_CHECKS = $(TOOL_CHAT).pkg $(TOOL_CHAT_HDRS:%=o/$(MODE)/%.ok)
+TOOL_CHAT_CHECKS = o/$(MODE)/tool/chat/chat.pkg $(TOOL_CHAT_HDRS:%=o/$(MODE)/%.ok)
 
 TOOL_CHAT_DIRECTDEPS =							\
 	LIBC_CALLS							\

@@ -38,9 +38,11 @@
 #include "libc/errno.h"
 #include "libc/fmt/itoa.h"
 #include "libc/intrin/atomic.h"
+#include "libc/intrin/dll.h"
 #include "libc/intrin/kprintf.h"
 #include "libc/intrin/strace.h"
 #include "libc/limits.h"
+#include "libc/mem/mem.h"
 #include "libc/nt/dll.h"
 #include "libc/nt/enum/filemapflags.h"
 #include "libc/nt/enum/pageflags.h"
@@ -51,6 +53,7 @@
 #include "libc/runtime/runtime.h"
 #include "libc/runtime/syslib.internal.h"
 #include "libc/serialize.h"
+#include "libc/str/locale.internal.h"
 #include "libc/str/str.h"
 #include "libc/sysv/consts/auxv.h"
 #include "libc/sysv/consts/map.h"
@@ -59,6 +62,7 @@
 #include "libc/sysv/errfuns.h"
 #include "libc/temp.h"
 #include "libc/thread/posixthread.internal.h"
+#include "libc/thread/pt.internal.h"
 #include "libc/thread/thread.h"
 #include "libc/thread/tls.h"
 
@@ -89,10 +93,32 @@
 #define XNU_RTLD_LOCAL  4
 #define XNU_RTLD_GLOBAL 8
 
+// bump this whenever the interface between HELPER and foreign_helper()
+// changes, since a cached helper built by an older program may still
+// be newer than this executable, which would skip the rebuild check
+#define HELPER_VERSION "4"
+
 #define HELPER \
   "#include <dlfcn.h>\n\
+#include <limits.h>\n\
+#include <pthread.h>\n\
 #include <stdio.h>\n\
 #include <stdlib.h>\n\
+#ifndef PTHREAD_STACK_MIN\n\
+#define PTHREAD_STACK_MIN 0\n\
+#endif\n\
+static __thread void *cosmo_tib __attribute__((tls_model(\"local-exec\")));\n\
+static void *thread_pointer(void) {\n\
+  void *tp;\n\
+#ifdef __x86_64__\n\
+  __asm__(\"mov %%fs:0,%0\" : \"=r\"(tp));\n\
+#elif defined(__aarch64__)\n\
+  __asm__(\"mrs %0,tpidr_el0\" : \"=r\"(tp));\n\
+#else\n\
+#error \"unsupported architecture\"\n\
+#endif\n\
+  return tp;\n\
+}\n\
 int main(int argc, char **argv, char **envp) {\n\
   char *ep;\n\
   long addr;\n\
@@ -110,6 +136,17 @@ int main(int argc, char **argv, char **envp) {\n\
       dlsym,\n\
       dlclose,\n\
       dlerror,\n\
+      &cosmo_tib,\n\
+      thread_pointer(),\n\
+      pthread_create,\n\
+      pthread_detach,\n\
+      pthread_attr_init,\n\
+      pthread_attr_destroy,\n\
+      pthread_attr_setstacksize,\n\
+      (void *)sizeof(pthread_attr_t),\n\
+      (void *)(long)PTHREAD_STACK_MIN,\n\
+      pthread_key_create,\n\
+      pthread_setspecific,\n\
   });\n\
 }\n"
 
@@ -123,11 +160,23 @@ struct Loaded {
 struct {
   atomic_uint once;
   bool is_supported;
-  struct CosmoTib *tib;
+  void *tcb;
+  void **tib_slot;
   void *(*dlopen)(const char *, int);
   void *(*dlsym)(void *, const char *);
   int (*dlclose)(void *);
   char *(*dlerror)(void);
+  int (*pthread_create)(void *, const void *, void *(*)(void *), void *);
+  int (*pthread_detach)(unsigned long);
+  int (*pthread_attr_init)(void *);
+  int (*pthread_attr_destroy)(void *);
+  int (*pthread_attr_setstacksize)(void *, size_t);
+  size_t sizeof_pthread_attr_t;
+  size_t pthread_stack_min;
+  int (*pthread_key_create)(unsigned *, void (*)(void *));
+  int (*pthread_setspecific)(unsigned, const void *);
+  unsigned key;
+  bool has_key;
   jmp_buf jb;
 } __foreign;
 
@@ -286,6 +335,18 @@ wontreturn dontinstrument static void foreign_helper(void **p) {
   __foreign.dlsym = p[1];
   __foreign.dlclose = p[2];
   __foreign.dlerror = p[3];
+  __foreign.tib_slot = p[4];
+  __foreign.tcb = p[5];
+  __foreign.pthread_create = p[6];
+  __foreign.pthread_detach = p[7];
+  __foreign.pthread_attr_init = p[8];
+  __foreign.pthread_attr_destroy = p[9];
+  __foreign.pthread_attr_setstacksize = p[10];
+  __foreign.sizeof_pthread_attr_t = (uintptr_t)p[11];
+  __foreign.pthread_stack_min = (uintptr_t)p[12];
+  __foreign.pthread_key_create = p[13];
+  __foreign.pthread_setspecific = p[14];
+  __tls_index = (char *)p[4] - (char *)p[5];
   _longjmp(__foreign.jb, 1);
 }
 
@@ -556,7 +617,7 @@ dontinline static bool foreign_compile(char exe[hasatleast PATH_MAX]) {
   strlcat(exe, "/.cosmo/", PATH_MAX);
   if (mkdir(exe, 0755) && errno != EEXIST)
     return false;
-  strlcat(exe, "dlopen-helper", PATH_MAX);
+  strlcat(exe, "dlopen-helper-" HELPER_VERSION, PATH_MAX);
 
   // skip build if helper exists and this program is older
   bool helper_exe_exists;
@@ -619,12 +680,13 @@ dontinline static bool foreign_compile(char exe[hasatleast PATH_MAX]) {
   int pid, ws;
   char *args[] = {
       "cc",
+      "-O",
       "-pie",
       "-fPIC",
       src,
       "-o",
       tmp,
-      IsLinux() ? "-Wl,-z,execstack" : "-DIGNORE",
+      "-pthread",  //
       IsNetbsd() ? 0 : "-ldl",
       0,
   };
@@ -632,6 +694,11 @@ dontinline static bool foreign_compile(char exe[hasatleast PATH_MAX]) {
   if (err) {
     unlink(tmp);
     errno = err;
+    if (err == ENOENT)
+      tinyprint(2,
+                "error: failed to compile dlopen support, please install the "
+                "system compiler\n",
+                NULL);
     return false;
   }
   if (waitpid(pid, &ws, 0) == -1) {
@@ -651,6 +718,306 @@ dontinline static bool foreign_compile(char exe[hasatleast PATH_MAX]) {
   return true;
 }
 
+// the following code lets cosmo code be called by threads the system
+// libc creates (e.g. callbacks passed to a dlopen()'d library) without
+// trusting the tls register, which the system libc now owns. we store
+// __adj_tls(tib) in a slot that libc/sysv/tlsasm.S knows how to find:
+//
+//   - apple: a pthread key from __syslib
+//   - x86-64: [%fs:__tls_index] which is a __thread var in the helper
+//   - aarch64: [tpidr_el0+__tls_index] which is a __thread var in helper
+
+char *__tls_read_tpidr(void);
+char *__tls_read_tpidrro(void);
+void __cxa_thread_finalize(void);
+
+#ifdef __x86_64__
+#define FOREIGN_TIB(tp) ((struct CosmoTib *)(tp))
+#else
+#define FOREIGN_TIB(tp) ((struct CosmoTib *)(tp) - 1)
+#endif
+
+// returns true if tls register for this thread is owned by cosmo, i.e.
+// the thread was created by our clone() and is unknown to system libc
+static bool foreign_tls_is_ours(void) {
+#ifdef __x86_64__
+  // cosmo tib has self pointers at 0x00 and 0x30. glibc, musl, and the
+  // freebsd libc all keep a self pointer at 0x00, but not one at 0x30
+  long a, b;
+  asm volatile("mov\t%%fs:0,%0" : "=r"(a));
+  asm volatile("mov\t%%fs:0x30,%0" : "=r"(b));
+  return a == b;
+#else
+  return __tls_read_tpidr() == (char *)__adj_tls(__get_tls());
+#endif
+}
+
+// publishes thread pointer as the current thread's foreign tls slot
+//
+// on linux/bsd the current thread must have been created by the system
+// libc, i.e. foreign_tls_is_ours() must be false
+dontinstrument void __tls_foreign_publish(void *tp) {
+  if (IsXnuSilicon()) {
+    if (__tls_xnu_key)
+      __syslib->__pthread_setspecific(__tls_xnu_key - 1, tp);
+  } else {
+#ifdef __x86_64__
+    asm volatile("mov\t%0,%%fs:(%1)"
+                 : /* no outputs */
+                 : "r"(tp), "r"((long)(int)__tls_index)
+                 : "memory");
+#else
+    *(void **)(__tls_read_tpidr() + (int)__tls_index) = tp;
+#endif
+  }
+}
+
+// called by libc/sysv/tlsasm.S when a thread has nothing in its slot
+//
+// this happens when foreign code creates a thread which calls into us,
+// e.g. a callback passed to a dlopen()'d library. we give such threads
+// a tib, which is freed by foreign_thread_exit(). this function is
+// called with every register saved, so it's safe to clobber whatever.
+dontinstrument char *__tls_foreign_slow(void) {
+  char *tp;
+  if (IsXnuSilicon() &&
+      (tp = __syslib->__pthread_getspecific(__tls_xnu_key - 1)))
+    return tp;
+
+  // allocate tib using mmap() since we could be in a signal handler.
+  // this happens without tls, because foreign memory such as a tib on
+  // the foreign thread's stack is never published as our own. we use
+  // the main thread's malloc heap rather than claiming a new one since
+  // foreign threads can be numerous and short lived
+  struct CosmoTib *tib;
+  if (!(tib = _mktls_foreign(_pthread_static.tib))) {
+    tinyprint(2, "error: out of memory creating tls for foreign thread\n",
+              NULL);
+    _Exit(250);
+  }
+  int tid;
+  if (IsXnuSilicon()) {
+    // apple doesn't have tids, so make one up like CloneSilicon()
+    static atomic_uint tids;
+    tid = atomic_fetch_add_explicit(&tids, 1, memory_order_relaxed);
+    tid = 262144 + 32768 + tid % 32768;
+    atomic_init(&tib->tib_syshand, __syslib->__pthread_self());
+  } else {
+    tid = sys_gettid();
+  }
+  atomic_init(&tib->tib_ptid, tid);
+  atomic_init(&tib->tib_ctid, tid);
+  tp = (char *)__adj_tls(tib);
+  __tls_foreign_publish(tp);
+
+  // ask system libc to call foreign_thread_exit() when thread exits.
+  // apple's key is set by __tls_foreign_publish() and its destructor
+  // was registered by __enable_tls()
+  if (!IsXnuSilicon() && __foreign.has_key)
+    __foreign.pthread_setspecific(__foreign.key, tp);
+
+  return tp;
+}
+
+// runs thread exit stuff for a thread created by foreign code, e.g.
+// pthread key destructors and c++ thread_local destructors, and then
+// frees its tib. this gets called from the system libc's pthread key
+// destructor, which clears the value before calling us; so we need to
+// put it back while thread exit stuff runs
+dontinstrument static void foreign_thread_exit(void *tp) {
+  struct CosmoTib *tib = FOREIGN_TIB(tp);
+  if (!(tib->tib_flags & TIB_FLAG_FOREIGN))
+    return;
+  __tls_foreign_publish(tp);
+  __cxa_thread_finalize();
+  __tls_foreign_publish(0);
+  _freetls_foreign(tib);  // mustn't touch tls after this
+}
+
+// called from __enable_tls()'s apple pthread key destructor
+dontinstrument void __tls_foreign_dtor(void *tp) {
+  foreign_thread_exit(tp);
+}
+
+// tells libc/sysv/tlsasm.S to stop trusting our tls register
+//
+// this is called after the dlopen helper executable has run on this
+// thread, so the tls register now belongs to the system libc, and so
+// tls must not be accessed until __tls_foreign is set.
+dontinstrument static void foreign_tls_enable(void *tp) {
+#ifdef __aarch64__
+  // if this program was linked by an older fixupobj, then our mrs
+  // tpidr_el0 instructions got rewritten to read x28, in which case
+  // we keep using x28 exclusively, like we've always done
+  if (__tls_read_tpidr() != (char *)__foreign.tcb)
+    return;
+#endif
+  __foreign.has_key =
+      !__foreign.pthread_key_create(&__foreign.key, foreign_thread_exit);
+  *__foreign.tib_slot = tp;
+  __atomic_store_n(&__tls_foreign, TLS_FOREIGN_SLOT, __ATOMIC_RELEASE);
+}
+
+#ifdef __aarch64__
+
+// tells libc/sysv/tlsasm.S to stop trusting x28 on apple silicon
+static void foreign_tls_silicon(void) {
+  if (!__tls_xnu_key)
+    return;  // ape loader is too old
+  char *tp = (char *)__adj_tls(__get_tls());
+  if (__syslib->__pthread_getspecific(__tls_xnu_key - 1) != tp)
+    return;  // should never happen
+  // apple's pthread_getspecific() just reads from tpidrro_el0 and if
+  // it's possible for us to do that too then we avoid saving all the
+  // registers just to call a function
+  char mode = TLS_FOREIGN_TSDCALL;
+  uintptr_t tsd = (uintptr_t)__tls_read_tpidrro() & -8;
+  if (tsd && *(char **)(tsd + __tls_index) == tp)
+    mode = TLS_FOREIGN_TSD;
+  __atomic_store_n(&__tls_foreign, mode, __ATOMIC_RELEASE);
+}
+
+static void foreign_tls_silicon_init(void) {
+  static atomic_uint once;
+  cosmo_once(&once, foreign_tls_silicon);
+}
+
+#endif /* __aarch64__ */
+
+struct ForeignArgs {
+  atomic_int *ptid;
+  atomic_int *ctid;
+  char *tls;
+  int (*func)(void *);
+  void *arg;
+  long sp;
+};
+
+int __stack_call(void *, int, long, long, int (*)(void *), long);
+
+// wakes futex without touching tls, since at thread exit our joiner is
+// allowed to free our tls as soon as ctid becomes zero
+// wakes waiters with raw system call, since our tls may be gone. the
+// pshare flag must match how the waiter waits, because linux puts the
+// private and shared futexes in different hash keys, so a private wake
+// never reaches a pthread_join() which waits shared like the kernel's
+// CLONE_CHILD_CLEARTID wakes. (freebsd: UMTX_OP_WAKE vs _WAKE_PRIVATE)
+static void foreign_futex_wake(atomic_int *w, bool pshare) {
+#ifdef __x86_64__
+  long ax;
+  register long r10 asm("r10") = 0;
+  register long r8 asm("r8") = 0;
+  if (IsLinux()) {
+    asm volatile("syscall"
+                 : "=a"(ax)
+                 : "0"(202), "D"(w), "S"(pshare ? 1 : 1 | 128), "d"(INT_MAX)
+                 : "rcx", "r11", "memory");  // futex(FUTEX_WAKE[_PRIVATE])
+  } else {
+    asm volatile("syscall"
+                 : "=a"(ax)
+                 : "0"(454), "D"(w), "S"(pshare ? 3 : 16), "d"(INT_MAX),
+                   "r"(r10), "r"(r8)
+                 : "rcx", "r11", "memory", "cc");  // _umtx_op(UMTX_OP_WAKE)
+  }
+#elif defined(__aarch64__)
+  if (IsLinux()) {
+    register long x0 asm("x0") = (long)w;
+    register long x1 asm("x1") = pshare ? 1 : 1 | 128;  // FUTEX_WAKE[_PRIVATE]
+    register long x2 asm("x2") = INT_MAX;
+    register long x8 asm("x8") = 98;  // futex
+    asm volatile("svc\t0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x8) : "memory");
+  } else {
+    register long x0 asm("x0") = (long)w;
+    register long x1 asm("x1") = pshare ? 3 : 16;  // UMTX_OP_WAKE[_PRIVATE]
+    register long x2 asm("x2") = INT_MAX;
+    register long x3 asm("x3") = 0;
+    register long x4 asm("x4") = 0;
+    register long x8 asm("x8") = 454;  // _umtx_op
+    asm volatile("svc\t0"
+                 : "+r"(x0)
+                 : "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x8)
+                 : "memory");
+  }
+#else
+#error "unsupported architecture"
+#endif
+}
+
+dontinstrument static void *ForeignThreadMain(void *arg) {
+  struct ForeignArgs *wt = arg;
+#ifdef __aarch64__
+  // the system libc may expect x28 to be preserved, since it's a
+  // callee saved register, which gcc won't do due to -ffixed-x28
+  long saved_x28;
+  asm volatile("mov\t%0,x28" : "=r"(saved_x28));
+  asm volatile("mov\tx28,%0" : /* no outputs */ : "r"(wt->tls));
+#endif
+  __tls_foreign_publish(wt->tls);
+  atomic_int *ctid = wt->ctid;
+  int tid = sys_gettid();
+  atomic_store_explicit(ctid, tid, memory_order_relaxed);
+  atomic_store_explicit(wt->ptid, tid, memory_order_release);
+  foreign_futex_wake(wt->ptid, false);  // see __dlopen_clone()
+  __stack_call(wt->arg, tid, 0, 0, wt->func, wt->sp);
+  // our tib may be freed once ctid is zero, so stop using it first
+  __tls_foreign_publish(0);
+  atomic_store_explicit(ctid, 0, memory_order_release);
+  foreign_futex_wake(ctid, true);  // see pthread_timedjoin_np()
+#ifdef __aarch64__
+  asm volatile("mov\tx28,%0" : /* no outputs */ : "r"(saved_x28));
+#endif
+  return 0;
+}
+
+// creates thread using system libc's pthread_create(), so that foreign
+// code can be called from it. this is used by clone() once dlopen() has
+// switched tls on linux/freebsd. returns -1 if caller should do it.
+errno_t __dlopen_clone(int (*func)(void *), char *stk, size_t stksz, void *arg,
+                       void *tls, atomic_int *ptid, atomic_int *ctid) {
+
+  // the system libc's pthread_create() can only be called from a
+  // thread that it knows about, i.e. not threads made by our clone()
+  if (__tls_foreign != TLS_FOREIGN_SLOT || !(IsLinux() || IsFreebsd()) ||
+      foreign_tls_is_ours())
+    return -1;
+
+  // pass temp data on stack
+  intptr_t sp, tip;
+  struct ForeignArgs *wt;
+  sp = tip = (intptr_t)stk + stksz;
+  sp -= sizeof(struct ForeignArgs);
+  sp &= -alignof(struct ForeignArgs);
+  wt = (struct ForeignArgs *)sp;
+  wt->func = func;
+  wt->arg = arg;
+  wt->tls = tls;
+  wt->ptid = ptid;
+  wt->ctid = ctid;
+  wt->sp = sp & -16;
+  atomic_store_explicit(ptid, 0, memory_order_relaxed);
+
+  // ask system libc to spawn thread
+  errno_t res;
+  unsigned long th;
+  size_t babystack = __foreign.pthread_stack_min;
+  if (babystack < 65536)
+    babystack = 65536;
+#pragma GCC push_options
+#pragma GCC diagnostic ignored "-Walloca-larger-than="
+  void *attr = alloca(__foreign.sizeof_pthread_attr_t);
+#pragma GCC pop_options
+  __foreign.pthread_attr_init(attr);
+  __foreign.pthread_attr_setstacksize(attr, babystack);
+  if (!(res = __foreign.pthread_create(&th, attr, ForeignThreadMain, wt))) {
+    __foreign.pthread_detach(th);
+    // clone() is documented as setting ptid before return
+    while (!atomic_load_explicit(ptid, memory_order_acquire))
+      cosmo_futex_wait(ptid, 0, 0, 0, 0);
+  }
+  __foreign.pthread_attr_destroy(attr);
+  return res;
+}
+
 static bool foreign_setup(void) {
   // geth path of helper executable
   char exe[PATH_MAX];
@@ -658,17 +1025,12 @@ static bool foreign_setup(void) {
     return false;
   }
   // load helper executable into address space
-#ifdef __x86_64__
-  struct CosmoTib *cosmo_tib = __get_tls();
-#endif
+  void *tp = __adj_tls(__get_tls());
   if (!setjmp(__foreign.jb)) {
     elf_exec(exe, environ);
     return false;  // if elf_exec() returns, it failed
   }
-#ifdef __x86_64__
-  __foreign.tib = __get_tls();
-  __set_tls(cosmo_tib);
-#endif
+  foreign_tls_enable(tp);
   __foreign.dlopen = foreign_thunk_sysv(__foreign.dlopen);
   __foreign.dlsym = foreign_thunk_sysv(__foreign.dlsym);
   __foreign.dlclose = foreign_thunk_sysv(__foreign.dlclose);
@@ -795,8 +1157,16 @@ void *cosmo_dlopen(const char *path, int mode) {
   BLOCK_CANCELATION;
   if (IsWindows()) {
     res = dlopen_nt(path, mode);
+#ifdef __aarch64__
   } else if (IsXnuSilicon()) {
-    res = dlopen_silicon(path, mode);
+    if (__syslib->__version < 11) {
+      dlerror_set("you need to recompile the latest ape-m1.c loader");
+      res = 0;
+    } else {
+      foreign_tls_silicon_init();
+      res = dlopen_silicon(path, mode);
+    }
+#endif
   } else if (IsXnu()) {
     dlerror_set("dlopen() isn't supported on x86-64 MacOS");
     res = 0;

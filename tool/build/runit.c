@@ -40,6 +40,7 @@
 #include "libc/str/str.h"
 #include "libc/sysv/consts/af.h"
 #include "libc/sysv/consts/ex.h"
+#include "libc/sysv/consts/f.h"
 #include "libc/sysv/consts/ipproto.h"
 #include "libc/sysv/consts/itimer.h"
 #include "libc/sysv/consts/limits.h"
@@ -112,7 +113,6 @@ static const struct addrinfo kResolvHints = {.ai_family = AF_INET,
 int g_sock;
 char *g_prog;
 long g_backoff;
-char *g_runitd;
 jmp_buf g_jmpbuf;
 uint16_t g_sshport;
 int connect_latency;
@@ -124,7 +124,7 @@ uint16_t g_runitdport;
 int __sys_execve(const char *, char *const[], char *const[]);
 
 [[noreturn]] void ShowUsage(FILE *f, int rc) {
-  fprintf(f, "Usage: %s RUNITD PROGRAM HOSTNAME[:RUNITDPORT[:SSHPORT]]...\n",
+  fprintf(f, "Usage: %s PROGRAM HOSTNAME[:RUNITDPORT[:SSHPORT]]...\n",
           program_invocation_name);
   exit(rc);
   __builtin_unreachable();
@@ -182,8 +182,10 @@ void Connect(void) {
         us <<= 1;
       continue;
     }
-    FATALF("%s:%hu: DNS lookup failed: %s", g_hostname, g_runitdport,
-           gai_strerror(rc));
+    FATALF("%s:%hu: connect to %hhu.%hhu.%hhu.%hhu failed: %m (is runitd "
+           "running on %s?)",
+           g_hostname, g_runitdport, ip4[0], ip4[1], ip4[2], ip4[3],
+           g_hostname);
     __builtin_unreachable();
   }
   freeaddrinfo(ai);
@@ -403,11 +405,10 @@ bool ShouldRunInParallel(void) {
   return !IsWindows() && IsParallelBuild();
 }
 
-int SpawnSubprocesses(int argc, char *argv[]) {
+int SpawnSubprocesses(char **hosts, int hostcount) {
   sigset_t chldmask, savemask;
   int i, ws, pid, *pids, exitcode;
   struct sigaction ignore, saveint, savequit;
-  char *args[5] = {argv[0], argv[1], argv[2]};
 
   // create compressed network request ahead of time
   const char *tmpdir = firstnonnull(getenv("TMPDIR"), "/tmp");
@@ -426,10 +427,8 @@ int SpawnSubprocesses(int argc, char *argv[]) {
   //     └─runit netbsd
   //
   // That way when one hangs, it's easy to know what o/s it is.
-  argc -= 3;
-  argv += 3;
   exitcode = 0;
-  pids = calloc(argc, sizeof(int));
+  pids = calloc(hostcount, sizeof(int));
   ignore.sa_flags = 0;
   ignore.sa_handler = SIG_IGN;
   sigemptyset(&ignore.sa_mask);
@@ -438,8 +437,8 @@ int SpawnSubprocesses(int argc, char *argv[]) {
   sigemptyset(&chldmask);
   sigaddset(&chldmask, SIGCHLD);
   sigprocmask(SIG_BLOCK, &chldmask, &savemask);
-  for (i = 0; i < argc; ++i) {
-    args[3] = argv[i];
+  for (i = 0; i < hostcount; ++i) {
+    char *args[4] = {GetProgramExecutableName(), g_prog, hosts[i], NULL};
     CHECK_NE(-1, (pids[i] = vfork()));
     if (!pids[i]) {
       dup2(open(tpath, O_RDONLY | O_CLOEXEC), 13);
@@ -460,19 +459,19 @@ int SpawnSubprocesses(int argc, char *argv[]) {
         break;
       FATALF("wait failed");
     }
-    for (i = 0; i < argc; ++i) {
+    for (i = 0; i < hostcount; ++i) {
       if (pids[i] != pid)
         continue;
       if (WIFEXITED(ws)) {
         if (WEXITSTATUS(ws)) {
-          INFOF("%s exited with %d", argv[i], WEXITSTATUS(ws));
+          INFOF("%s exited with %d", hosts[i], WEXITSTATUS(ws));
         } else {
-          DEBUGF("%s exited with %d", argv[i], WEXITSTATUS(ws));
+          DEBUGF("%s exited with %d", hosts[i], WEXITSTATUS(ws));
         }
         if (!exitcode)
           exitcode = WEXITSTATUS(ws);
       } else {
-        INFOF("%s terminated with %s", argv[i], strsignal(WTERMSIG(ws)));
+        INFOF("%s terminated with %s", hosts[i], strsignal(WTERMSIG(ws)));
         if (!exitcode)
           exitcode = 128 + WTERMSIG(ws);
       }
@@ -503,20 +502,22 @@ int main(int argc, char *argv[]) {
     ShowUsage(stderr, EX_USAGE);
     __builtin_unreachable();
   }
-  CheckExists((g_runitd = argv[1]));
-  CheckExists((g_prog = argv[2]));
+  CheckExists((g_prog = argv[1]));
   if (argc == 3) {
-    /* hosts list empty */
-    return 0;
-  } else if (argc == 4) {
-    /* TODO(jart): this is broken */
-    /* single host */
-    SetupPresharedKeySsl(MBEDTLS_SSL_IS_CLIENT, GetRunitPsk());
+    if (fcntl(13, F_GETFL) == -1) {
+      const char *tmpdir = firstnonnull(getenv("TMPDIR"), "/tmp");
+      char *tpath = gc(xasprintf("%s/runit.XXXXXX", tmpdir));
+      int tmpfd = mkstemp(tpath);
+      CHECK_NE(-1, tmpfd);
+      CHECK(SendRequest(tmpfd));
+      CHECK_NE(-1, close(tmpfd));
+      dup2(open(tpath, O_RDONLY | O_CLOEXEC), 13);
+    }
     g_sshport = 22;
     g_runitdport = RUNITD_PORT;
-    return RunOnHost(argv[3]);
+    SetupPresharedKeySsl(MBEDTLS_SSL_IS_CLIENT, GetRunitPsk());
+    return RunOnHost(argv[2]);
   } else {
-    /* multiple hosts */
-    return SpawnSubprocesses(argc, argv);
+    return SpawnSubprocesses(argv + 2, argc - 2);
   }
 }

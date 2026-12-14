@@ -563,8 +563,13 @@ bool ShouldExtract(struct Job *job) {
       return true;
     DieSys(job->name);
   }
-  if ((st.st_mode & S_IFMT) != (job->mode & S_IFMT))
+  if ((st.st_mode & S_IFMT) != (job->mode & S_IFMT)) {
+    // a symlink may be replaced by a file. rename() replaces the link
+    // itself rather than writing through it, so this is safe.
+    if (S_ISLNK(st.st_mode) && S_ISREG(job->mode))
+      return true;
     Die(job->name, "already exists as a different type of file");
+  }
   return IsNewerThan(job->name, job->cfile);
 }
 

@@ -94,7 +94,6 @@ biased_exponent (uint32_t ix)
 /**
  * Returns log(1 + x).
  */
-__target_clones("fma")
 float
 log1pf (float x)
 {

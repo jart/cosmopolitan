@@ -46,12 +46,13 @@ CreateProcess(const char16_t *opt_lpApplicationName, char16_t *lpCommandLine,
                             opt_out_lpProcessInformation);
   if (!ok)
     __winerr();
-  NTTRACE("CreateProcess(%#!hs, %#!hs, %s, %s, %hhhd, %u, %p, %#!hs, %p, %p) → "
-          "%hhhd% m",
-          opt_lpApplicationName, lpCommandLine,
-          DescribeNtSecurityAttributes(opt_lpProcessAttributes),
-          DescribeNtSecurityAttributes(opt_lpThreadAttributes), bInheritHandles,
-          dwCreationFlags, opt_lpEnvironment, opt_lpCurrentDirectory,
-          lpStartupInfo, opt_out_lpProcessInformation, ok);
+  NTTRACE(
+      "CreateProcess(%#!hs, %#!hs, %s, %s, %hhhd, %#x, %p, %#!hs, %p, %p) → "
+      "%hhhd% m",
+      opt_lpApplicationName, lpCommandLine,
+      DescribeNtSecurityAttributes(opt_lpProcessAttributes),
+      DescribeNtSecurityAttributes(opt_lpThreadAttributes), bInheritHandles,
+      dwCreationFlags, opt_lpEnvironment, opt_lpCurrentDirectory, lpStartupInfo,
+      opt_out_lpProcessInformation, ok);
   return ok;
 }

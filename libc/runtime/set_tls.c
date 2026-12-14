@@ -22,6 +22,7 @@
 #include "libc/dce.h"
 #include "libc/nexgen32e/msr.internal.h"
 #include "libc/nt/thread.h"
+#include "libc/runtime/syslib.internal.h"
 #include "libc/sysv/consts/arch.h"
 #include "libc/thread/tls.h"
 
@@ -29,6 +30,7 @@
 #define AMD64_SET_GSBASE 131
 
 int sys_set_tls(uintptr_t, void *);
+void __tls_write_tpidr(void *);
 
 // we can't allow --ftrace here because cosmo_dlopen() calls this
 // function to fix the tls register, and ftrace needs it unbroken
@@ -63,6 +65,16 @@ dontinstrument textstartup void __set_tls(struct CosmoTib *tib) {
 #elif defined(__aarch64__)
   register long x28 asm("x28") = (long)tib;
   asm volatile("" : "+r"(x28));
+  if (IsXnuSilicon()) {
+    // apple owns tpidr_el0, but we can put our tib in pthread tsd so
+    // it can be found when foreign code calls into cosmo code
+    if (__tls_xnu_key)
+      __syslib->__pthread_setspecific(__tls_xnu_key - 1, tib);
+  } else if ((IsLinux() || IsFreebsd()) && !__tls_foreign) {
+    // keep tpidr_el0 equal to x28 like clone() does, so once dlopen()
+    // hands tpidr_el0 to the system libc we can tell our threads apart
+    __tls_write_tpidr(tib);
+  }
 #else
 #error "unsupported architecture"
 #endif

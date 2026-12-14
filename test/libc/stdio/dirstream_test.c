@@ -488,8 +488,11 @@ TEST(dirstream, dot) {
     ASSERT_TRUE(hasname("/", "..", "/"));
   } else if (exists("/etc")) {
     ASSERT_TRUE(hasname("/etc", ".", "/etc"));
-    ASSERT_TRUE(
-        hasname("/etc", "..", !IsXnu() && dev("/etc") == dev("/") ? "/" : 0));
+    // compare against /etc/.. rather than / since /etc may be a symlink,
+    // e.g. to /private/etc on macos, which includes blink running there
+    ASSERT_TRUE(hasname("/etc", "..",
+                        !IsXnu() && dev("/etc") == dev("/etc/..") ? "/etc/.."
+                                                                   : 0));
     ASSERT_TRUE(hasname("/", ".", "/"));
     ASSERT_TRUE(hasname("/", "..", "/"));
   }

@@ -21,11 +21,18 @@
 	.section .bss.rarechange,"aw",@nobits
 	.balign	8
 __hostos:
-	.quad	0
+	.long	0
 	.endobj	__hostos,globl
+__tls_foreign:
+	.long	0
+	.endobj	__tls_foreign,globl
 __tls_index:
 	.long	0
 	.endobj	__tls_index,globl
 __tls_enabled:
 	.long	0
 	.endobj	__tls_enabled,globl
+	.balign	8
+__tls_xnu_key:
+	.quad	0
+	.endobj	__tls_xnu_key,globl

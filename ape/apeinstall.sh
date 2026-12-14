@@ -10,8 +10,8 @@ if [ ! -f ape/loader.c ]; then
   cd "$COSMO" || exit
 fi
 
-if [ -x .cosmocc/current/bin/make ]; then
-  MAKE=.cosmocc/current/bin/make
+if [ -x .cosmocc/current/bin/gmake ]; then
+  MAKE=.cosmocc/current/bin/gmake
 else
   MAKE=make
 fi

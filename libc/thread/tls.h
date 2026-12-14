@@ -6,6 +6,7 @@
 
 #define TIB_FLAG_VFORKED 1
 #define TIB_FLAG_SPAWNED 2
+#define TIB_FLAG_FOREIGN 4 /* tib was lazily made for foreign thread */
 
 #ifdef MODE_DBG
 #define PTHREAD_KEYS_FAST 0
@@ -58,8 +59,21 @@ struct CosmoTib {
 } __attribute__((__aligned__(64)));
 
 extern unsigned __tls_index;
+extern char __tls_foreign;
+
+/* values of __tls_foreign on aarch64 (see libc/sysv/tlsasm.S) */
+#define TLS_FOREIGN_NONE    0 /* x28 is the tls register */
+#define TLS_FOREIGN_SLOT    1 /* [tpidr_el0+__tls_index] if not x28 */
+#define TLS_FOREIGN_TSD     2 /* [tpidrro_el0+__tls_index] apple tsd */
+#define TLS_FOREIGN_TSDCALL 3 /* __syslib->__pthread_getspecific() */
+
+extern unsigned long __tls_xnu_key; /* pthread key plus one, or zero */
+char *__tls_foreign_slow(void) libcesque;
+void __tls_foreign_publish(void *) libcesque;
 
 char *_mktls(struct CosmoTib **) libcesque;
+struct CosmoTib *_mktls_foreign(struct CosmoTib *) libcesque;
+void _freetls_foreign(struct CosmoTib *) libcesque;
 void __bootstrap_tls(struct CosmoTib *, char *) libcesque;
 
 #ifdef __x86_64__
@@ -87,14 +101,18 @@ struct CosmoTib *__get_tls_rax(void) dontthrow pureconst;
  * This can't be used in privileged functions.
  */
 forceinline pureconst struct CosmoTib *__get_tls(void) {
-#ifdef __chibicc__
+#if __x86_64__
   return __get_tls_rax();
-#elif __x86_64__
-  struct CosmoTib *__tib;
-  __asm__("movq\t%%fs:0, %0" : "=r"(__tib));
-  return __tib;
 #elif defined(__aarch64__)
-  register struct CosmoTib *__tls __asm__("x28");
+  // calls __get_tls_xN where xN is whatever register gcc picks. the
+  // getter only clobbers xN (see libc/sysv/tlsasm.S) so we can avoid
+  // trusting x28, which is garbage when foreign code calls into us. a
+  // linker veneer may clobber x16 and x17 if the getter is far away
+  struct CosmoTib *__tls;
+  __asm__("bl\t__get_tls_%0"
+          : "=r"(__tls)
+          : /* no inputs */
+          : "x16", "x17", "x30");
   return __tls - 1;
 #endif
 }

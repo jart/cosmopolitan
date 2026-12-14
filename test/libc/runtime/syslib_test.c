@@ -1,7 +1,7 @@
 /*-*- mode:c;indent-tabs-mode:nil;c-basic-offset:2;tab-width:8;coding:utf-8 -*-│
 │ vi: set et ft=c ts=2 sts=2 sw=2 fenc=utf-8                               :vi │
 ╞══════════════════════════════════════════════════════════════════════════════╡
-│ Copyright 2025 Justine Alexandra Roberts Tunney                              │
+│ Copyright 2026 Justin Alexander Roberts Tunney                               │
 │                                                                              │
 │ Permission to use, copy, modify, and/or distribute this software for         │
 │ any purpose with or without fee is hereby granted, provided that the         │
@@ -16,11 +16,18 @@
 │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
-#include "libc/calls/struct/rseq.h"
-#include "libc/calls/calls.h"
-#include "libc/stdio/stdio.h"
+#include "libc/dce.h"
+#include "libc/runtime/runtime.h"
+#include "libc/runtime/syslib.internal.h"
 #include "libc/testlib/testlib.h"
 
-TEST(rseq, test) {
-  printf("%d\n", __get_rseq()->cpu_id);
+TEST(syslib, test) {
+  if (!IsXnuSilicon())
+    return;
+  ASSERT_GE(__syslib->__version, 11);  // or you need to rebuild ape-m1.c
+  unsigned long key;
+  EXPECT_EQ(0, __syslib->__pthread_key_create(&key, 0));
+  EXPECT_EQ(0, __syslib->__pthread_setspecific(key, "hi"));
+  EXPECT_STREQ("hi", __syslib->__pthread_getspecific(key));
+  EXPECT_EQ(0, __syslib->__pthread_key_delete(key));
 }

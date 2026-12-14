@@ -71,9 +71,16 @@ textwindows static ssize_t sys_write_nt_impl(int fd, void *data, size_t size,
   }
 
   // determine win32 handle for writing
+  //
+  // if we're a detached process (e.g. setsid) that inherited a console
+  // file descriptor, then CONOUT$ can't be opened, because we have not
+  // got a console attached. in that case, use the inherited handle.
   int64_t handle = f->handle;
-  if (isconsole && _weaken(GetConsoleOutputHandle))
-    handle = _weaken(GetConsoleOutputHandle)();
+  if (isconsole && _weaken(GetConsoleOutputHandle)) {
+    int64_t cot = _weaken(GetConsoleOutputHandle)();
+    if (cot && cot != -1)
+      handle = cot;
+  }
 
   // intercept ansi tty configuration sequences
   if (isconsole && _weaken(GetConsoleOutputHandle))

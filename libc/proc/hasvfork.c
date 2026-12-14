@@ -22,5 +22,9 @@
 int __has_vfork(void) {
   if (_weaken(kloghandle))
     _weaken(kloghandle)();
-  return !IsXnu() && !IsOpenbsd() && !IsQemuUser() && !__iswsl1();
+  return !IsWindows() &&   //
+         !IsXnu() &&       //
+         !IsOpenbsd() &&   //
+         !IsQemuUser() &&  //
+         !__iswsl1();
 }

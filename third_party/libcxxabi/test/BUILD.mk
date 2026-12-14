@@ -143,6 +143,10 @@ o/$(MODE)/third_party/libcxxabi/test/guard_test_basic.pass.o: private CXXFLAGS +
 o/$(MODE)/third_party/libcxxabi/test/incomplete_type_test.pass.o: private CXXFLAGS += -Wno-unreachable-code
 o/$(MODE)/third_party/libcxxabi/test/incomplete_type_test.lib.o: private CXXFLAGS += -Wno-unreachable-code -DTU_ONE
 
+# gcc can't see that PODSmallVector's move constructor only copies into
+# its inline buffer when the source vector is itself inline (size <= N)
+o/$(MODE)/third_party/libcxxabi/test/unittest_demangle.pass.o: private CXXFLAGS += -Wno-array-bounds -Wno-stringop-overflow
+
 o/$(MODE)/third_party/libcxxabi/test/catch_class_03.pass.o		\
 o/$(MODE)/third_party/libcxxabi/test/catch_class_04.pass.o		\
 o/$(MODE)/third_party/libcxxabi/test/catch_ptr.pass.o			\

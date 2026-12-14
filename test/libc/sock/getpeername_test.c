@@ -19,6 +19,7 @@
 #include "libc/dce.h"
 #include "libc/sock/sock.h"
 #include "libc/sock/struct/sockaddr.h"
+#include "libc/str/str.h"
 #include "libc/sysv/consts/af.h"
 #include "libc/sysv/consts/ipproto.h"
 #include "libc/sysv/consts/limits.h"
@@ -43,7 +44,8 @@ TEST(getpeername, worksAfterAcceptingOnFork) {
   ASSERT_SYS(0, 0, listen(3, SOMAXCONN));
   SPAWN(fork);
   ASSERT_SYS(0, 4, accept(3, (struct sockaddr *)&addr, &addrsize));
-  struct sockaddr_storage out = {0};
+  struct sockaddr_storage out;
+  memset(&out, 0, sizeof(out));
   uint32_t out_size = sizeof(out);
   ASSERT_SYS(0, 0, getpeername(4, (struct sockaddr *)&out, &out_size));
   EXPECT_GE(sizeof(struct sockaddr_in), out_size);
@@ -79,8 +81,9 @@ TEST(getpeername, worksAfterAcceptingOnParent) {
   ASSERT_STREQ("hello", buf);
   PARENT();
   ASSERT_SYS(0, 4, accept(3, (struct sockaddr *)&addr, &addrsize));
-  struct sockaddr_storage out = {0};
+  struct sockaddr_storage out;
   uint32_t out_size = sizeof(out);
+  memset(&out, 0, sizeof(out));
   ASSERT_SYS(0, 0, getpeername(4, (struct sockaddr *)&out, &out_size));
   EXPECT_GE(sizeof(struct sockaddr_in), out_size);
   EXPECT_EQ(AF_INET, ((struct sockaddr_in *)&out)->sin_family);
@@ -106,8 +109,9 @@ TEST(getpeername, worksAfterConnectingOnFork) {
   SPAWN(fork);
   ASSERT_SYS(0, 0, close(3));
   ASSERT_SYS(0, 0, connect(4, (struct sockaddr *)&addr, sizeof(addr)));
-  struct sockaddr_storage out = {0};
+  struct sockaddr_storage out;
   uint32_t out_size = sizeof(out);
+  memset(&out, 0, sizeof(out));
   ASSERT_SYS(0, 0, getpeername(4, (struct sockaddr *)&out, &out_size));
   EXPECT_GE(sizeof(struct sockaddr_in), out_size);
   EXPECT_EQ(AF_INET, ((struct sockaddr_in *)&out)->sin_family);
@@ -142,8 +146,9 @@ TEST(getpeername, worksAfterConnectingOnParent) {
   ASSERT_SYS(0, 0, close(3));
   ASSERT_SYS(0, 3, socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
   ASSERT_SYS(0, 0, connect(3, (struct sockaddr *)&addr, sizeof(addr)));
-  struct sockaddr_storage out = {0};
+  struct sockaddr_storage out;
   uint32_t out_size = sizeof(out);
+  memset(&out, 0, sizeof(out));
   ASSERT_SYS(0, 0, getpeername(3, (struct sockaddr *)&out, &out_size));
   EXPECT_GE(sizeof(struct sockaddr_in), out_size);
   EXPECT_EQ(AF_INET, ((struct sockaddr_in *)&out)->sin_family);

@@ -26,6 +26,10 @@
 static pthread_mutex_t mu;
 
 int main() {
+#ifdef TINY
+  // tiny mode doesn't support PTHREAD_MUTEX_ERRORCHECK
+  return 0;
+#endif
   pthread_mutexattr_t attr;
   if (pthread_mutexattr_init(&attr))
     exit(10);
