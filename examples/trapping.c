@@ -87,7 +87,7 @@ void setup_trap(void) {
 
 void activate_trap(void) {
   feclearexcept(TRAPS);
-  if (feenableexcept(TRAPS)) {
+  if (feenableexcept(TRAPS) == -1) {
     static bool once;
     if (!once) {
       fprintf(stderr, "warning: trapping math isn't supported on this cpu\n");

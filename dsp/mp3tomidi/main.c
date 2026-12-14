@@ -16,6 +16,7 @@
 │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
+#include <fenv.h>
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
@@ -694,11 +695,26 @@ static void usage(FILE *out) {
         "  --mode independent   Zero-weight pure-DSP transcriber (default).\n"
         "  --no-cc74            Disable CC74 Brightness controller emission.\n"
         "  --inspect            Report source rate, channels, decoded frames "
-        "and mono RMS.\n",
+        "and mono RMS.\n"
+        "  --trap               Enable trapping math.\n",
         out);
 }
 
 int main(int argc, char **argv) {
+
+  // enable trapping math if requested
+  int i, j;
+  for (i = j = 1; i < argc; ++i) {
+    if (!strcmp(argv[i], "--trap")) {
+      ShowCrashReports();
+      feenableexcept(FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW);
+    } else {
+      argv[i] = argv[j++];
+    }
+  }
+  argv[i] = argv[j];
+  argc = j;
+
   if (argc == 2 && strcmp(argv[1], "--help") == 0) {
     usage(stdout);
     return 0;

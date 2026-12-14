@@ -50,6 +50,7 @@
  *     - `FE_ALL_EXCEPT` (all of the above)
  * @see fetestexcept() if you don't want to deal with signals
  * @see fedisableexcept() to turn it back off again
+ * @return exceptions that were enabled previously, or -1 on error
  */
 int feenableexcept(int excepts) {
 
@@ -71,10 +72,11 @@ int feenableexcept(int excepts) {
   // clearing the bits disables suppression
   unsigned mxcsr;
   asm("stmxcsr\t%0" : "=m"(mxcsr));
+  int old = ~(mxcsr >> 7) & FE_ALL_EXCEPT;
   mxcsr &= ~(excepts << 7);
   asm("ldmxcsr\t%0" : /* no inputs */ : "m"(mxcsr));
 
-  return 0;
+  return old;
 
 #elif defined(__aarch64__)
 

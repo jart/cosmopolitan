@@ -2,10 +2,10 @@
 #define COSMOPOLITAN_LIBC_RUNTIME_FENV_H_
 
 #ifdef __x86_64__
-#define FE_INVALID    1
-#define __FE_DENORM   2
-#define FE_DIVBYZERO  4
-#define FE_OVERFLOW   8
+#define FE_INVALID    0x01
+#define __FE_DENORM   0x02
+#define FE_DIVBYZERO  0x04
+#define FE_OVERFLOW   0x08
 #define FE_UNDERFLOW  0x10
 #define FE_INEXACT    0x20
 #define FE_ALL_EXCEPT 0x3f
@@ -18,12 +18,12 @@ typedef void *fenv_t;
 typedef uint16_t fexcept_t;
 
 #elif defined(__aarch64__)
-#define FE_INVALID    1
-#define FE_DIVBYZERO  2
-#define FE_OVERFLOW   4
-#define FE_UNDERFLOW  8
-#define FE_INEXACT    16
-#define FE_ALL_EXCEPT 31
+#define FE_INVALID    0x01
+#define FE_DIVBYZERO  0x02
+#define FE_OVERFLOW   0x04
+#define FE_UNDERFLOW  0x08
+#define FE_INEXACT    0x10
+#define FE_ALL_EXCEPT 0x1f
 #define FE_TONEAREST  0
 #define FE_DOWNWARD   0x800000
 #define FE_UPWARD     0x400000
