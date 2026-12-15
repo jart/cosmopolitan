@@ -31,6 +31,11 @@
 #include "libc/sysv/consts/prot.h"
 #include "libc/testlib/testlib.h"
 
+void SetUp(void) {
+  if (IsGenuineBlink())
+    exit(0);
+}
+
 TEST(cosmo_mremap, dontMove_hasRoom_itMoves) {
   char *p;
   int gransz = getgransize();

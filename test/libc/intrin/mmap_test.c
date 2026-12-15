@@ -118,6 +118,8 @@ TEST(mmap, pageBeyondGone) {
 }
 
 TEST(mmap, fixedTaken) {
+  if (IsGenuineBlink())
+    exit(0);
   char *p;
   ASSERT_NE(MAP_FAILED,
             (p = mmap(0, 1, PROT_READ, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0)));

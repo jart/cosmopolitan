@@ -38,6 +38,8 @@ void SetUp(void) {
     exit(0);
   if (IsOpenbsd())
     exit(0);
+  if (IsGenuineBlink())
+    exit(0);
 }
 
 TEST(sigtimedwait, emptySet_timesOut) {

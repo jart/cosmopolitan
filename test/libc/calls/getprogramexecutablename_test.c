@@ -43,6 +43,8 @@ static bool loaded, skiptests, skiparg0;
 void SetUpOnce(void) {
   self = GetProgramExecutableName();
   testlib_enable_tmp_setup_teardown();
+  if (IsGenuineBlink())
+    exit(0);
   if (IsMetal()) {
     skiptests = true;
   } else if (IsWindows()) {

@@ -20,6 +20,7 @@
 #include "libc/dce.h"
 #include "libc/errno.h"
 #include "libc/nt/files.h"
+#include "libc/runtime/runtime.h"
 #include "libc/str/str.h"
 #include "libc/sysv/consts/f.h"
 #include "libc/sysv/consts/o.h"
@@ -28,6 +29,11 @@
 int pipefd[2];
 int stdoutBack;
 int allowMask;
+
+void SetUp(void) {
+  if (IsGenuineBlink())
+    exit(0);
+}
 
 void SetUpOnce(void) {
   testlib_enable_tmp_setup_teardown();

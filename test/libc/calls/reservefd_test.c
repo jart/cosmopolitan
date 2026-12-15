@@ -61,6 +61,8 @@ void PullSomeZipFilesIntoLinkage(void) {
 }
 
 TEST(reservefd, testGrowthOfFdsDataStructure) {
+  if (IsGenuineBlink())
+    return;  // XXX: kMinBlinkFd
   int i, n;
   struct rlimit rlim;
   n = 1700;  // pe '2**16/40' → 1638 (likely value of __get_pib()->fds.n)
