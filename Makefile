@@ -155,10 +155,11 @@ DOWNLOAD := $(shell build/download-cosmocc.sh $(COSMOCC) 5.1.0 5b315854a1700760d
 
 IGNORE := $(shell $(MKDIR) $(TMPDIR))
 
-# ifeq ($(ARCH), x86_64)
-TLSCC = $(BOOTSTRAP)/tlscc
-# endif
+ifeq ($(ARCH), x86_64)
+EMULATE = blink
+endif
 
+TLSCC = $(BOOTSTRAP)/tlscc
 AS = $(TOOLCHAIN)as
 CC = $(TLSCC) $(TOOLCHAIN)gcc
 CLANG = $(TLSCC) $(COSMOCC)/libexec/clang --target=$(ARCH)

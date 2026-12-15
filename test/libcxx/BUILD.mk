@@ -43,6 +43,8 @@ o/$(MODE)/test/libcxx/%.dbg:				\
 		$(APE_NO_MODIFY_SELF)
 	@$(APELINK)
 
+o/$(MODE)/test/libcxx/eh_test.dbg: private LDFLAGS += --eh-frame-hdr
+
 $(TEST_LIBCXX_OBJS): private OVERRIDE_CXXFLAGS += -fexceptions -frtti
 
 o/$(MODE)/test/libcxx/openmp_test.o: private CXXFLAGS += -fopenmp -O3

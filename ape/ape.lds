@@ -323,6 +323,11 @@ SECTIONS {
 
   .rodata ALIGN(CONSTANT(COMMONPAGESIZE)) : {
     _rodata = .;
+
+    __eh_frame_hdr_start_actual = .;
+    *(.eh_frame_hdr)
+    __eh_frame_hdr_end_actual = .;
+
     KEEP(*(.rodata.pytab.0));
     KEEP(*(.rodata.pytab.1));
     KEEP(*(.rodata.pytab.2));
@@ -330,10 +335,6 @@ SECTIONS {
     *(.rodata .rodata.*)
     *(.ubsan.types)
     *(.ubsan.data)
-
-    __eh_frame_hdr_start_actual = .;
-    *(.eh_frame_hdr)
-    __eh_frame_hdr_end_actual = .;
 
     /* Legal Notices */
     __notices = .;
