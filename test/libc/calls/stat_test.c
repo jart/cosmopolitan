@@ -113,14 +113,11 @@ TEST(stat, readingFileDoesntChangeCtime_butWritingDoes) {
 
 TEST(stat, zipos) {
   struct stat st;
-  EXPECT_SYS(0, 0,
-             stat("/zip/.python/test/"
-                  "tokenize_tests-latin1-coding-cookie-and-utf8-bom-sig.txt",
-                  &st));
+  EXPECT_SYS(0, 0, stat("/zip/test/libc/calls/stat_test.c", &st));
   EXPECT_SYS(0, 0, stat("/zip", &st));
   EXPECT_SYS(0, 0, stat("/zip/", &st));
-  EXPECT_SYS(0, 0, stat("/zip/.python", &st));
-  EXPECT_SYS(0, 0, stat("/zip/.python/", &st));
+  EXPECT_SYS(0, 0, stat("/zip/test", &st));
+  EXPECT_SYS(0, 0, stat("/zip/test/", &st));
 }
 
 TEST(fstat, bench) {
@@ -129,28 +126,4 @@ TEST(fstat, bench) {
   ASSERT_SYS(0, 2, write(3, "#!", 2));
   EZBENCH2("fstat() fs", donothing, fstat(3, &st));
   ASSERT_SYS(0, 0, close(3));
-}
-
-TEST(stat, bench) {
-  char path[PATH_MAX];
-  struct stat st;
-  union metastat ms;
-  EXPECT_SYS(0, 0, makedirs(".python/test", 0755));
-  EXPECT_SYS(0, 0,
-             touch(".python/test/"
-                   "tokenize_tests-latin1-coding-cookie-and-utf8-bom-sig.txt",
-                   0644));
-  EZBENCH2("stat() fs", donothing,
-           stat(".python/test/"
-                "tokenize_tests-latin1-coding-cookie-and-utf8-bom-sig.txt",
-                &st));
-  EZBENCH2("stat(/) fs", donothing, stat("/", &st));
-  EZBENCH2("stat(/nope) fs", donothing, stat("/nope", &st));
-  EZBENCH2("stat(.) fs", donothing, stat(".", &st));
-  EZBENCH2("stat() zipos", donothing,
-           stat("/zip/.python/test/"
-                "tokenize_tests-latin1-coding-cookie-and-utf8-bom-sig.txt",
-                &st));
-  EZBENCH2("getcwd()", donothing, getcwd(path, PATH_MAX));
-  EZBENCH2("__stat2cosmo", donothing, __stat2cosmo(&st, &ms));
 }
