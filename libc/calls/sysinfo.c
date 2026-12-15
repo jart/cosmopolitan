@@ -33,7 +33,7 @@
 #define CTL_HW        6
 #define VM_LOADAVG    2
 #define KERN_BOOTTIME 21
-#define HW_PHYSMEM    (IsXnu() ? 24 : 5)
+#define HW_PHYSMEM    (IsXnu() ? 24 : IsNetbsd() ? 13 : 5)
 
 struct loadavg {
   uint32_t ldavg[3];
