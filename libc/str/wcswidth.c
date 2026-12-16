@@ -22,6 +22,9 @@
 /**
  * Returns monospace display width of wide character string.
  */
-int wcswidth(const wchar_t *pwcs, size_t o) {
-  return wcsnwidth(pwcs, SIZE_MAX, o);
+int wcswidth(const wchar_t *s, size_t n) {
+  int l, k;
+  for (l = k = 0; n-- && *s && (k = wcwidth(*s)) >= 0; l += k)
+    s++;
+  return k < 0 ? k : l;
 }

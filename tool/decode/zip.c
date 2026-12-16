@@ -483,27 +483,6 @@ void ShowCentralDirHeader64(uint8_t *cd) {
   show(".long", format(b1, "%d", READ32LE(cd + 4 + 4 + 8)), "totaldisks");
 }
 
-int IsZipEocd32(const uint8_t *p, size_t n, size_t i) {
-  size_t offset;
-  if (i > n || n - i < kZipCdirHdrMinSize)
-    return kZipErrorEocdOffsetOverflow;
-  if (READ32LE(p + i) != kZipCdirHdrMagic)
-    return kZipErrorEocdMagicNotFound;
-  if (i + ZIP_CDIR_HDRSIZE(p + i) > n)
-    return kZipErrorEocdSizeOverflow;
-  if (ZIP_CDIR_DISK(p + i) != ZIP_CDIR_STARTINGDISK(p + i))
-    return kZipErrorEocdDiskMismatch;
-  if (ZIP_CDIR_RECORDSONDISK(p + i) != ZIP_CDIR_RECORDS(p + i))
-    return kZipErrorEocdRecordsMismatch;
-  if (ZIP_CDIR_RECORDS(p + i) * kZipCfileHdrMinSize > ZIP_CDIR_SIZE(p + i))
-    return kZipErrorEocdRecordsOverflow;
-  if (ckd_add(&offset, ZIP_CDIR_OFFSET(p + i), ZIP_CDIR_SIZE(p + i)))
-    return kZipErrorEocdOffsetSizeOverflow;
-  if (offset > i)
-    return kZipErrorCdirOffsetPastEocd;
-  return kZipOk;
-}
-
 uint8_t *GetZipCdir32(const uint8_t *p, long n) {
   int64_t i, e, err;
   if (n >= kZipCdirHdrMinSize) {

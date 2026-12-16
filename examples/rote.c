@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <termios.h>
+#include <wchar.h>
+#include <wctype.h>
 
 /**
  * @fileoverview cosmopolitan flash cards viewer
@@ -40,17 +42,6 @@ void* xrealloc(void* p, int n) {
     return p;
   perror("realloc");
   exit(1);
-}
-
-char* xstrcat(const char* a, const char* b) {
-  char* p;
-  size_t n, m;
-  n = strlen(a);
-  m = strlen(b);
-  p = xmalloc(n + m + 1);
-  memcpy(p, a, n);
-  memcpy(p + n, b, m + 1);
-  return p;
 }
 
 void shuffle(struct Card* a, int n) {
@@ -89,42 +80,70 @@ char* readline(FILE* f) {
   }
 }
 
-char* fill(const char* text, int max_line_width, int* out_line_count) {
-  int text_len = strlen(text);
-  char* result = xmalloc(text_len * 2 + 1);
-  int result_pos = 0;
-  int line_start = 0;
-  int line_count = 1;
-  int i = 0;
-  while (i < text_len && isspace(text[i]))
-    i++;
-  while (i < text_len) {
-    int word_end = i;
-    while (word_end < text_len && !isspace(text[word_end]))
-      word_end++;
-    int word_length = word_end - i;
-    if ((result_pos - line_start) + (result_pos > line_start ? 1 : 0) +
-            word_length >
-        max_line_width) {
-      if (result_pos > line_start) {
-        ++line_count;
-        result[result_pos++] = '\n';
-        line_start = result_pos;
+// decodes utf-8
+wchar_t* decode(const char* s) {
+  size_t n = 0;
+  wchar_t* r = xmalloc((strlen(s) + 1) * sizeof(wchar_t));
+  for (size_t i = 0; s[i];) {
+    wint_t x = s[i++] & 255;
+    if (x >= 0300) {
+      x &= ((1 << (__builtin_clz(~x & 255) ^ 31)) - 1) | 3;
+      for (;;) {
+        wint_t y = s[i] & 255;
+        if ((y & 0300) != 0200)
+          break;
+        ++i;
+        x <<= 6;
+        y &= 077;
+        x |= y;
       }
-    } else if (result_pos > line_start) {
-      result[result_pos++] = ' ';
     }
-    memcpy(result + result_pos, text + i, word_length);
-    result_pos += word_length;
-    i = word_end;
-    while (i < text_len && isspace(text[i]))
-      i++;
+    r[n++] = x;
   }
-  result[result_pos] = '\0';
-  result = xrealloc(result, result_pos + 1);
-  if (out_line_count)
-    *out_line_count = line_count;
-  return result;
+  r[n] = 0;
+  return r;
+}
+
+int width(const wchar_t* s, size_t n) {
+  int r = 0;
+  for (size_t i = 0; i < n; ++i) {
+    int w = wcwidth(s[i]);
+    if (w > 0)
+      r += w;
+  }
+  return r;
+}
+
+// replaces spaces with newlines so text fits within width
+int fill(wchar_t* s, int max_line_width) {
+  int line_count = 1;
+  int line_width = 0;
+  size_t n = 0;
+  for (size_t i = 0;;) {
+    while (iswspace(s[i]))
+      ++i;
+    if (!s[i])
+      break;
+    size_t word = i;
+    while (s[i] && !iswspace(s[i]))
+      ++i;
+    int word_width = width(s + word, i - word);
+    if (n) {
+      if (line_width + 1 + word_width > max_line_width) {
+        s[n++] = '\n';
+        line_width = 0;
+        ++line_count;
+      } else {
+        s[n++] = ' ';
+        ++line_width;
+      }
+    }
+    wmemmove(s + n, s + word, i - word);
+    n += i - word;
+    line_width += word_width;
+  }
+  s[n] = 0;
+  return line_count;
 }
 
 void show(const char* text, int i, int n) {
@@ -132,34 +151,34 @@ void show(const char* text, int i, int n) {
   // get pseudoteletypewriter dimensions
   struct winsize ws = {80, 25};
   tcgetwinsize(1, &ws);
-  int width = ws.ws_col;
-  if (width > (int)(ws.ws_col * .9))
-    width = ws.ws_col * .9;
-  if (width > 80)
-    width = 80;
-  width &= -2;
+  int cols = ws.ws_col;
+  if (cols > (int)(ws.ws_col * .9))
+    cols = ws.ws_col * .9;
+  if (cols > 80)
+    cols = 80;
+  cols &= -2;
 
   // clear display
   printf("\033[H\033[J");
 
   // display flash card text in middle of display
+  wchar_t* line = decode(text);
+  int rtl = wcsdir(line, wcslen(line)) == 1;
+  int line_count = fill(line, cols) + 2;
+  int y = ws.ws_row / 2 - line_count / 2 + 1;
   char buf[32];
-  int line_count;
-  char* lines = fill(text, width, &line_count);
-  sprintf(buf, "%d/%d\r\n\r\n", i + 1, n);
-  line_count += 2;
-  char* extra = xstrcat(buf, lines);
-  free(lines);
-  char* tokens = extra;
-  for (int j = 0;; ++j) {
-    char* line = strtok(tokens, "\n");
-    tokens = 0;
-    if (!line)
-      break;
-    printf("\033[%d;%dH%s", ws.ws_row / 2 - line_count / 2 + j + 1,
-           ws.ws_col / 2 - strlen(line) / 2 + 1, line);
+  int len = sprintf(buf, "%d/%d", i + 1, n);
+  printf("\033[%d;%dH%s", y, ws.ws_col / 2 - len / 2 + 1, buf);
+  y += 2;
+  for (wchar_t *p = line, *next; p; p = next) {
+    if ((next = wcschr(p, '\n')))
+      *next++ = 0;
+    size_t len = wcslen(p);
+    // put right-to-left languages in the order terminals need
+    wcsbidi(p, len, rtl);
+    printf("\033[%d;%dH%ls", y++, ws.ws_col / 2 - width(p, len) / 2 + 1, p);
   }
-  free(extra);
+  free(line);
   fflush(stdout);
 }
 
@@ -253,6 +272,9 @@ int main(int argc, char* argv[]) {
   tcsetattr(1, TCSANOW, &nt);
   printf("\033[?25l");
 
+  // tell terminals that support bidi (e.g. vte) we're handling it
+  printf("\033[8l");
+
   // show flash cards
   int i = 0;
   while (!g_done) {
@@ -317,6 +339,7 @@ int main(int argc, char* argv[]) {
 
   // cleanup terminal and show cursor
   tcsetattr(1, TCSANOW, &ot);
+  printf("\033[8h");
   printf("\033[?25h");
   printf("\n");
 }

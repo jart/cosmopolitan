@@ -23,8 +23,6 @@
 #include "libc/testlib/ezbench.h"
 #include "libc/testlib/testlib.h"
 
-__static_yoink("strwidth");
-
 volatile uint64_t v;
 
 TEST(tpenc, test) {

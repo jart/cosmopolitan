@@ -1,7 +1,7 @@
 /*-*- mode:c;indent-tabs-mode:nil;c-basic-offset:2;tab-width:8;coding:utf-8 -*-│
 │ vi: set et ft=c ts=2 sts=2 sw=2 fenc=utf-8                               :vi │
 ╞══════════════════════════════════════════════════════════════════════════════╡
-│ Copyright 2020 Justine Alexandra Roberts Tunney                              │
+│ Copyright 2026 Justin Alexander Roberts Tunney                               │
 │                                                                              │
 │ Permission to use, copy, modify, and/or distribute this software for         │
 │ any purpose with or without fee is hereby granted, provided that the         │
@@ -16,19 +16,44 @@
 │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
-#include "libc/str/strwidth.h"
+#include "libc/str/unicode.h"
 
 /**
- * Returns monospace display width of UTF-8 string.
+ * Determines direction of text from its first strong character.
  *
- * - Control codes are discounted
- * - ANSI escape sequences are discounted
- * - East asian glyphs, emoji, etc. count as two
+ * Characters inside directional isolates are ignored. This implements
+ * rules P2 and P3 of the Unicode Bidirectional Algorithm.
  *
- * @param s is NUL-terminated string
- * @param o is string offset for computing tab widths
- * @return monospace display width
+ * @return 0 if left-to-right, 1 if right-to-left, or -1 if there aren't
+ *     any strong characters (e.g. only digits and punctuation)
  */
-int strwidth(const char *s, size_t o) {
-  return strnwidth(s, -1, 0);
+int wcsdir(const wchar_t *s, size_t n) {
+  size_t depth = 0;
+  for (size_t i = 0; i < n; ++i) {
+    switch (wcbidi(s[i])) {
+      case kBidiL:
+        if (!depth)
+          return 0;
+        break;
+      case kBidiR:
+      case kBidiAL:
+        if (!depth)
+          return 1;
+        break;
+      case kBidiLRI:
+      case kBidiRLI:
+      case kBidiFSI:
+        ++depth;
+        break;
+      case kBidiPDI:
+        if (depth)
+          --depth;
+        break;
+      case kBidiB:
+        return -1;
+      default:
+        break;
+    }
+  }
+  return -1;
 }

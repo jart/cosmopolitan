@@ -62,7 +62,7 @@
 #include "libc/stdio/rand.h"
 #include "libc/stdio/stdio.h"
 #include "libc/str/str.h"
-#include "libc/str/strwidth.h"
+#include "libc/str/unicode.h"
 #include "libc/sysv/consts/auxv.h"
 #include "libc/sysv/consts/ex.h"
 #include "libc/sysv/consts/exit.h"
@@ -259,6 +259,30 @@ static char16_t statusline16[256];
         GOUP(LEFTMOST(B12) << 7) | TOPMOST(LEFTMOST(B22)) << 7 << 56);     \
     RES = (B11 | r0) & r1 & ~r2;                                           \
   } while (0)
+
+static int strwidth(const char *s) {
+  size_t r = 0;
+  for (size_t i = 0; s[i];) {
+    wint_t x = s[i++] & 255;
+    if (x >= 0300) {
+      x &= ((1 << (__builtin_clz(~x & 255) ^ 31)) - 1) | 3;
+      for (;;) {
+        wint_t y = s[i] & 255;
+        if ((y & 0300) != 0200)
+          break;
+        ++i;
+        x <<= 6;
+        y &= 077;
+        x |= y;
+      }
+    }
+    int w = wcwidth(x);
+    if (w < 0)
+      w = 0;
+    r += w;
+  }
+  return r;
+}
 
 static void SwapBoards(void) {
   uint64_t *t = board;
@@ -1109,7 +1133,7 @@ static void Draw(void) {
   AppendStr("\e[0;7m");
   GenerateStatusLine();
   AppendStr(statusline);
-  n = txn - strwidth(statusline, 0);
+  n = txn - strwidth(statusline);
   for (i = 0; i < n; ++i) {
     AppendStr(" ");
   }

@@ -19,7 +19,31 @@
 #include "tool/viz/lib/formatstringtable.h"
 #include "libc/intrin/safemacros.h"
 #include "libc/mem/mem.h"
-#include "libc/str/strwidth.h"
+#include "libc/str/unicode.h"
+
+static int strwidth(const char *s) {
+  size_t r = 0;
+  for (size_t i = 0; s[i];) {
+    wint_t x = s[i++] & 255;
+    if (x >= 0300) {
+      x &= ((1 << (__builtin_clz(~x & 255) ^ 31)) - 1) | 3;
+      for (;;) {
+        wint_t y = s[i] & 255;
+        if ((y & 0300) != 0200)
+          break;
+        ++i;
+        x <<= 6;
+        y &= 077;
+        x |= y;
+      }
+    }
+    int w = wcwidth(x);
+    if (w < 0)
+      w = 0;
+    r += w;
+  }
+  return r;
+}
 
 void *FreeStringTableCells(long yn, long xn, char *T[yn][xn]) {
   long y, x;
@@ -37,7 +61,7 @@ static unsigned GetBiggestCellWidth(long yn, long xn,
   long w, y, x;
   for (w = y = 0; y < yn; ++y) {
     for (x = 0; x < xn; ++x) {
-      w = max(w, strwidth(T[y][x], 0));
+      w = max(w, strwidth(T[y][x]));
     }
   }
   return w;
@@ -54,7 +78,7 @@ void *FormatStringTable(long yn, long xn, const char *const T[yn][xn],
     for (x = 0; x < xn; ++x) {
       if (x)
         Emit(comma, a);
-      for (n = w - strwidth(T[y][x], 0), i = 0; i < n; ++i)
+      for (n = w - strwidth(T[y][x]), i = 0; i < n; ++i)
         Emit(" ", a);
       Emit(T[y][x], a);
     }

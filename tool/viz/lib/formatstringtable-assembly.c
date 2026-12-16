@@ -20,7 +20,7 @@
 #include "libc/intrin/safemacros.h"
 #include "libc/mem/gc.h"
 #include "libc/str/str.h"
-#include "libc/str/strwidth.h"
+#include "libc/str/unicode.h"
 #include "libc/x/x.h"
 #include "tool/viz/lib/formatstringtable.h"
 
@@ -100,6 +100,30 @@ static void EmitSection(long yn, long xn, int w, int arrayalign, int emit(),
   }
 }
 
+static int strwidth(const char *s) {
+  size_t r = 0;
+  for (size_t i = 0; s[i];) {
+    wint_t x = s[i++] & 255;
+    if (x >= 0300) {
+      x &= ((1 << (__builtin_clz(~x & 255) ^ 31)) - 1) | 3;
+      for (;;) {
+        wint_t y = s[i] & 255;
+        if ((y & 0300) != 0200)
+          break;
+        ++i;
+        x <<= 6;
+        y &= 077;
+        x |= y;
+      }
+    }
+    int w = wcwidth(x);
+    if (w < 0)
+      w = 0;
+    r += w;
+  }
+  return r;
+}
+
 void *FormatStringTableAsAssembly(long yn, long xn, const char *const T[yn][xn],
                                   int emit(), void *a, const char *type,
                                   const char *name, const char *scope) {
@@ -114,7 +138,7 @@ void *FormatStringTableAsAssembly(long yn, long xn, const char *const T[yn][xn],
   EmitSection(yn, xn, w, GetArrayAlignment(yn, xn, w, align), emit, a);
   Emit(name, a);
   Emit(":", a);
-  if (strwidth(name, 0) >= 8)
+  if (strwidth(name) >= 8)
     Emit("\n", a);
   FormatStringTable(yn, xn, T, emit, a, gc(xstrcat("\t.", storage, "\t")), ",",
                     "\n");

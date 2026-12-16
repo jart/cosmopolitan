@@ -74,7 +74,6 @@
 #include "libc/str/locale.h"
 #include "libc/str/slice.h"
 #include "libc/str/str.h"
-#include "libc/str/strwidth.h"
 #include "libc/sysv/consts/af.h"
 #include "libc/sysv/consts/at.h"
 #include "libc/sysv/consts/auxv.h"
@@ -255,7 +254,7 @@ struct Strings {
   struct String {
     size_t n;
     const char *s;
-  } * p;
+  } *p;
 };
 
 struct DeflateGenerator {
@@ -283,7 +282,7 @@ static struct Servers {
   struct Server {
     int fd;
     struct sockaddr_in addr;
-  } * p;
+  } *p;
 } servers;
 
 static struct Freelist {
@@ -297,7 +296,7 @@ static struct Unmaplist {
     int f;
     void *p;
     size_t n;
-  } * p;
+  } *p;
 } unmaplist;
 
 static struct Psks {
@@ -308,7 +307,7 @@ static struct Psks {
     char *identity;
     size_t identity_len;
     char *s;
-  } * p;
+  } *p;
 } psks;
 
 static struct Suites {
@@ -322,7 +321,7 @@ static struct Redirects {
     int code;
     struct String path;
     struct String location;
-  } * p;
+  } *p;
 } redirects;
 
 static struct Assets {
@@ -337,8 +336,8 @@ static struct Assets {
     struct File {
       struct String path;
       struct stat st;
-    } * file;
-  } * p;
+    } *file;
+  } *p;
 } assets;
 
 static struct TrustedIps {
@@ -346,7 +345,7 @@ static struct TrustedIps {
   struct TrustedIp {
     uint32_t ip;
     uint32_t mask;
-  } * p;
+  } *p;
 } trustedips;
 
 struct TokenBucket {
@@ -382,7 +381,7 @@ static struct Shared {
   pthread_mutex_t server_mu;
   pthread_mutex_t children_mu;
   pthread_mutex_t lastmeltdown_mu;
-} * shared;
+} *shared;
 
 static const char kCounterNames[] =
 #define C(x) #x "\0"
@@ -2795,6 +2794,30 @@ static const char *DescribeCompressionRatio(char rb[8], uint8_t *zcf) {
   }
 }
 
+static int strwidth(const char *s) {
+  size_t r = 0;
+  for (size_t i = 0; s[i];) {
+    wint_t x = s[i++] & 255;
+    if (x >= 0300) {
+      x &= ((1 << (__builtin_clz(~x & 255) ^ 31)) - 1) | 3;
+      for (;;) {
+        wint_t y = s[i] & 255;
+        if ((y & 0300) != 0200)
+          break;
+        ++i;
+        x <<= 6;
+        y &= 077;
+        x |= y;
+      }
+    }
+    int w = wcwidth(x);
+    if (w < 0)
+      w = 0;
+    r += w;
+  }
+  return r;
+}
+
 static char *ServeListing(void) {
   long x;
   ldiv_t y;
@@ -2843,7 +2866,7 @@ td { padding-right: 3em; }\r\n\
     CHECK_EQ(kZipCfileHdrMagic, ZIP_CFILE_MAGIC(zcf));
     path = GetAssetPath(zcf, &pathlen);
     if (!IsHiddenPath(path, pathlen)) {
-      w[0] = min(80, max(w[0], strwidth(path, 0) + 2));
+      w[0] = min(80, max(w[0], strwidth(path) + 2));
       w[1] = max(w[1], GetOctalWidth(GetZipCfileMode(zcf)));
       w[2] = max(w[2], GetDecimalWidth(GetZipCfileUncompressedSize(zcf)));
     }
@@ -6862,7 +6885,8 @@ static void Listen(void) {
           break;
         }
         if (errno == EADDRINUSE && is_default_port && ports.p[j] < 8099) {
-          WARNF("(srvr) port %hu in use, trying %hu...", ports.p[j], ports.p[j] + 1);
+          WARNF("(srvr) port %hu in use, trying %hu...", ports.p[j],
+                ports.p[j] + 1);
           ports.p[j]++;
         } else {
           break;  // Different error or explicit port - fail immediately
@@ -6870,9 +6894,11 @@ static void Listen(void) {
       }
       if (!bind_success) {
         if (errno == EADDRINUSE) {
-          DIEF("(srvr) bind error: Port %hu is already in use on %hhu.%hhu.%hhu.%hhu\n"
+          DIEF("(srvr) bind error: Port %hu is already in use on "
+               "%hhu.%hhu.%hhu.%hhu\n"
                "       Try a different port with: redbean -p <port>",
-               ports.p[j], ips.p[i] >> 24, ips.p[i] >> 16, ips.p[i] >> 8, ips.p[i]);
+               ports.p[j], ips.p[i] >> 24, ips.p[i] >> 16, ips.p[i] >> 8,
+               ips.p[i]);
         } else {
           DIEF("(srvr) bind error: %m: %hhu.%hhu.%hhu.%hhu:%hu", ips.p[i] >> 24,
                ips.p[i] >> 16, ips.p[i] >> 8, ips.p[i], ports.p[j]);

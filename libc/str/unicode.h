@@ -34,7 +34,40 @@ int wcswidth(const wchar_t *, size_t) strlenesque;
 struct lconv *localeconv(void) libcesque;
 
 #ifdef _COSMO_SOURCE
+
+/* bidirectional character classes */
+#define kBidiL   0  /* left-to-right */
+#define kBidiR   1  /* right-to-left */
+#define kBidiAL  2  /* arabic letter */
+#define kBidiEN  3  /* european number */
+#define kBidiES  4  /* european separator */
+#define kBidiET  5  /* european terminator */
+#define kBidiAN  6  /* arabic number */
+#define kBidiCS  7  /* common separator */
+#define kBidiNSM 8  /* nonspacing mark */
+#define kBidiBN  9  /* boundary neutral */
+#define kBidiB   10 /* paragraph separator */
+#define kBidiS   11 /* segment separator */
+#define kBidiWS  12 /* whitespace */
+#define kBidiON  13 /* other neutral */
+#define kBidiLRE 14 /* left-to-right embedding */
+#define kBidiRLE 15 /* right-to-left embedding */
+#define kBidiPDF 16 /* pop directional format */
+#define kBidiLRO 17 /* left-to-right override */
+#define kBidiRLO 18 /* right-to-left override */
+#define kBidiLRI 19 /* left-to-right isolate */
+#define kBidiRLI 20 /* right-to-left isolate */
+#define kBidiFSI 21 /* first strong isolate */
+#define kBidiPDI 22 /* pop directional isolate */
+
 int wcsnwidth(const wchar_t *, size_t, size_t) strlenesque;
+int wcbidi(wchar_t) pureconst libcesque;
+wchar_t wcmirror(wchar_t) pureconst libcesque;
+int __wcbracket(wchar_t) pureconst libcesque;
+int wcsdir(const wchar_t *, size_t) libcesque;
+int wcsbidilevels(const wchar_t *, size_t, int, unsigned char *) libcesque;
+int wcsbidi(wchar_t *, size_t, int) libcesque;
+
 #endif /* _COSMO_SOURCE */
 
 COSMOPOLITAN_C_END_

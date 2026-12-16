@@ -17,11 +17,6 @@
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 
-/* MODE=tiny makes these dependencies optional */
-__static_yoink("strnwidth");
-__static_yoink("strnwidth16");
-__static_yoink("wcsnwidth");
-
 TEST(SUITE(sprintf), testStringLength) {
   ASSERT_STREQ("This", Format(FORMAT("%.4"), STRING("This is a test")));
   ASSERT_STREQ("test", Format(FORMAT("%.4"), STRING("test")));
@@ -31,26 +26,6 @@ TEST(SUITE(sprintf), testStringLength) {
                                 STRING("abcdef")));
   ASSERT_STREQ(FORMAT(".2"), Format(FORMAT("%.4.2"), STRING("123456")));
   ASSERT_STREQ("123", Format(FORMAT("%.*"), 3, STRING("123456")));
-}
-
-TEST(SUITE(sprintf), testCharacterCounting) {
-  ASSERT_STREQ("         ♥♦♣♠☺☻▲", Format(FORMAT("%16"), STRING("♥♦♣♠☺☻▲")));
-}
-
-TEST(SUITE(snprintf), testTableFlip) {
-  EXPECT_STREQ("Table flip          ", Format("%-20ls", L"Table flip"));
-  EXPECT_STREQ("(╯°□°)╯︵L┻━┻       ", Format("%-20ls", L"(╯°□°)╯︵L┻━┻"));
-  EXPECT_STREQ("(╯°□°)╯︵u┻━┻       ", Format("%-20hs", u"(╯°□°)╯︵u┻━┻"));
-  EXPECT_STREQ("ちゃぶ台返し        ", Format("%-20ls", L"ちゃぶ台返し"));
-  EXPECT_STREQ("       (╯°□°)╯︵L┻━┻", Format("%20ls", L"(╯°□°)╯︵L┻━┻"));
-  EXPECT_STREQ("        ちゃぶ台返し", Format("%20ls", L"ちゃぶ台返し"));
-}
-
-TEST(SUITE(snprintf), testCombiningWidth) {
-  EXPECT_STREQ("H̲E̲L̲L̲O̲     ",
-               Format("%-10ls", L"H\u0332E\u0332L\u0332L\u0332O\u0332"));
-  EXPECT_STREQ("     H̲E̲L̲L̲O̲",
-               Format("%10hs", u"H\u0332E\u0332L\u0332L\u0332O\u0332"));
 }
 
 TEST(SUITE(snprintf), testQuoting) {

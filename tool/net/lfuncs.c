@@ -47,7 +47,6 @@
 #include "libc/stdio/rand.h"
 #include "libc/str/highwayhash64.h"
 #include "libc/str/str.h"
-#include "libc/str/strwidth.h"
 #include "libc/str/tab.h"
 #include "libc/sysv/consts/af.h"
 #include "libc/sysv/consts/ipproto.h"
@@ -420,12 +419,36 @@ int LuaIndentLines(lua_State *L) {
   }
 }
 
+int strwidth(const char *s) {
+  size_t r = 0;
+  for (size_t i = 0; s[i];) {
+    wint_t x = s[i++] & 255;
+    if (x >= 0300) {
+      x &= ((1 << (__builtin_clz(~x & 255) ^ 31)) - 1) | 3;
+      for (;;) {
+        wint_t y = s[i] & 255;
+        if ((y & 0300) != 0200)
+          break;
+        ++i;
+        x <<= 6;
+        y &= 077;
+        x |= y;
+      }
+    }
+    int w = wcwidth(x);
+    if (w < 0)
+      w = 0;
+    r += w;
+  }
+  return r;
+}
+
 int LuaGetMonospaceWidth(lua_State *L) {
   int w;
   if (lua_isnumber(L, 1)) {
     w = wcwidth(lua_tointeger(L, 1));
   } else if (lua_isstring(L, 1)) {
-    w = strwidth(luaL_checkstring(L, 1), luaL_optinteger(L, 2, 0) & 7);
+    w = strwidth(luaL_checkstring(L, 1));
   } else {
     luaL_argerror(L, 1, "not integer or string");
     __builtin_unreachable();

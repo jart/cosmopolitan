@@ -57,7 +57,6 @@
 #include "libc/runtime/internal.h"
 #include "libc/serialize.h"
 #include "libc/str/str.h"
-#include "libc/str/strwidth.h"
 #include "libc/str/tab.h"
 #include "libc/str/thompike.h"
 #include "libc/str/unicode.h"
@@ -461,19 +460,10 @@ static int __fmt_stoa(int out(const char *, void *, size_t), void *arg,
   pad = 0;
   if (width) {
     w = precision;
-    if (signbit == 63) {
-      w = wcsnwidth((const wchar_t *)p, precision, 0);
-    } else if (signbit == 15) {
-      w = strnwidth16((const char16_t *)p, precision, 0);
-    } else {
-      w = strnwidth(p, precision, 0);
-    }
-    if (!(flags & FLAGS_NOQUOTE) && (flags & FLAGS_REPR)) {
+    if (!(flags & FLAGS_NOQUOTE) && (flags & FLAGS_REPR))
       w += 2 + (signbit == 63) + (signbit == 15);
-    }
-    if (w < width) {
+    if (w < width)
       pad = width - w;
-    }
   }
 
   if (pad && !(flags & FLAGS_LEFT)) {

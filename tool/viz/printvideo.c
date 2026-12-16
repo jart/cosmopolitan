@@ -68,7 +68,6 @@
 #include "libc/stdio/rand.h"
 #include "libc/stdio/stdio.h"
 #include "libc/str/str.h"
-#include "libc/str/strwidth.h"
 #include "libc/str/unicode.h"
 #include "libc/sysv/consts/af.h"
 #include "libc/sysv/consts/auxv.h"
@@ -572,6 +571,30 @@ static const char *DescribeSwing(int swing) {
   }
 }
 
+static int strwidth(const char *s) {
+  size_t r = 0;
+  for (size_t i = 0; s[i];) {
+    wint_t x = s[i++] & 255;
+    if (x >= 0300) {
+      x &= ((1 << (__builtin_clz(~x & 255) ^ 31)) - 1) | 3;
+      for (;;) {
+        wint_t y = s[i] & 255;
+        if ((y & 0300) != 0200)
+          break;
+        ++i;
+        x <<= 6;
+        y &= 077;
+        x |= y;
+      }
+    }
+    int w = wcwidth(x);
+    if (w < 0)
+      w = 0;
+    r += w;
+  }
+  return r;
+}
+
 static void RenderIt(void) {
   long bpf;
   double bpc;
@@ -617,20 +640,20 @@ static void RenderIt(void) {
     if (HasAdjustments()) {
       DescribeAdjustments(status_[6]);
       p += sprintf(p, "\e[%d;%dH%s", lastrow_ - 7,
-                   HALF(xn) - strwidth(status_[6], 0), status_[6]);
+                   HALF(xn) - strwidth(status_[6]), status_[6]);
     }
     p += sprintf(p, "\e[%d;%dH%s", lastrow_ - 6,
-                 HALF(xn) - strwidth(status_[4], 0), status_[4]);
+                 HALF(xn) - strwidth(status_[4]), status_[4]);
     p += sprintf(p, "\e[%d;%dH%s", lastrow_ - 5,
-                 HALF(xn) - strwidth(status_[5], 0), status_[5]);
+                 HALF(xn) - strwidth(status_[5]), status_[5]);
     p += sprintf(p, "\e[%d;%dH%s", lastrow_ - 4,
-                 HALF(xn) - strwidth(status_[1], 0), status_[1]);
+                 HALF(xn) - strwidth(status_[1]), status_[1]);
     p += sprintf(p, "\e[%d;%dH%s", lastrow_ - 3,
-                 HALF(xn) - strwidth(status_[0], 0), status_[0]);
+                 HALF(xn) - strwidth(status_[0]), status_[0]);
     p += sprintf(p, "\e[%d;%dH%30s", lastrow_ - 2,
-                 HALF(xn) - strwidth(status_[2], 0), status_[2]);
+                 HALF(xn) - strwidth(status_[2]), status_[2]);
     p += sprintf(p, "\e[%d;%dH%s", lastrow_ - 1,
-                 HALF(xn) - strwidth(status_[3], 0), status_[3]);
+                 HALF(xn) - strwidth(status_[3]), status_[3]);
     p += sprintf(p, "\e[%d;%dH %s %s ", lastrow_ - 2, 2,
                  program_invocation_name, "");
     p += sprintf(p, "\e[%d;%dH %s ", lastrow_ - 1, 2,
