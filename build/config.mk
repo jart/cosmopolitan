@@ -220,12 +220,15 @@ endif
 #   - No avx hooks
 #   - No backtraces
 #   - No algorithmics
+#   - No x87 (long double is 64-bit on x86-64, which changes the ABI)
+#   - No dtoa (printf has 17 digits of precision and rounds to nearest)
 #   - YOLO
 #
 ifeq ($(MODE), tiny)
 CONFIG_CPPFLAGS +=			\
 	-DTINY				\
-	-DNDEBUG
+	-DNDEBUG			\
+	-DNOGDTOA
 CONFIG_CCFLAGS +=			\
 	-Os				\
 	-fno-align-functions		\
@@ -239,11 +242,16 @@ CONFIG_CCFLAGS +=			\
 PYFLAGS +=				\
 	-O2				\
 	-B
+ifeq ($(ARCH), x86_64)
+CONFIG_CPPFLAGS += -DNOX87
+CONFIG_COPTS += -mlong-double-64
+endif
 endif
 ifeq ($(MODE), x86_64-tiny)
 CONFIG_CPPFLAGS +=			\
 	-DTINY				\
-	-DNDEBUG
+	-DNDEBUG			\
+	-DNOGDTOA
 CONFIG_CCFLAGS +=			\
 	-Os				\
 	-fno-align-functions		\
@@ -257,12 +265,15 @@ CONFIG_CCFLAGS +=			\
 PYFLAGS +=				\
 	-O2				\
 	-B
+CONFIG_CPPFLAGS += -DNOX87
+CONFIG_COPTS += -mlong-double-64
 endif
 ifeq ($(MODE), aarch64-tiny)
 # TODO(jart): -mcmodel=tiny
 CONFIG_CPPFLAGS +=			\
 	-DTINY				\
-	-DNDEBUG
+	-DNDEBUG			\
+	-DNOGDTOA
 CONFIG_CCFLAGS +=			\
 	-Os				\
 	-fno-align-functions		\

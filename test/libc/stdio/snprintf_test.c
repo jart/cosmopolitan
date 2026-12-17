@@ -16,6 +16,7 @@
 │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
+#include "libc/math.h"
 #include "libc/runtime/fenv.h"
 #include "libc/stdio/stdio.h"
 #include "libc/str/str.h"
@@ -35,6 +36,9 @@ static void check_single_double(const char *fmt, const char *expected_str,
 
 static void check_single_long_double(const char *fmt, const char *expected_str,
                                      long double value) {
+#if defined(NOGDTOA) && LDBL_MANT_DIG != 53
+  return;  // tiny mode doesn't support float128
+#endif
   char buf[30] = {0};
   int i = snprintf(buf, sizeof(buf), fmt, value);
 
@@ -47,6 +51,9 @@ static void check_single_long_double(const char *fmt, const char *expected_str,
 
 void check_single_long_double_arr_allowed(
     const char *fmt, const char *allowed_strs[], long double value) {
+#if defined(NOGDTOA) && LDBL_MANT_DIG != 53
+  return;  // tiny mode doesn't support float128
+#endif
   char buf[30] = {0};
   int res = snprintf(buf, sizeof(buf), fmt, value);
 
@@ -217,6 +224,8 @@ TEST(snprintf, testLongDoubleEConversionSpecifier) {
   check_single_long_double("%Le", "1.234568e+06", 1234567.8L);
 }
 
+// tiny mode printf() only rounds to nearest
+#ifndef NOGDTOA
 TEST(snprintf, testLongDoubleRounding) {
   int previous_rounding = fegetround();
   ASSERT_EQ(0, fesetround(FE_DOWNWARD));
@@ -230,12 +239,15 @@ TEST(snprintf, testLongDoubleRounding) {
 
   ASSERT_EQ(0, fesetround(previous_rounding));
 }
+#endif
 
 void check_a_conversion_specifier_double_prec_1(const char *expected_str,
                                                 double value) {
   check_single_double("%.1a", expected_str, value);
 }
 
+// tiny mode printf() only rounds to nearest
+#ifndef NOGDTOA
 TEST(snprintf, testAConversionSpecifierRounding) {
   int previous_rounding = fegetround();
 
@@ -247,6 +259,7 @@ TEST(snprintf, testAConversionSpecifierRounding) {
 
   ASSERT_EQ(0, fesetround(previous_rounding));
 }
+#endif
 
 // This test specifically checks that we round to even, accordingly to IEEE
 // rules

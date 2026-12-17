@@ -145,6 +145,11 @@ if [ x"$ARCH" = x"x86_64" ]; then
   CFLAGS="$CFLAGS $TLSFLAG"
   LDFLAGS="$LDFLAGS -Wl,-T,$LIB/ape.lds"
   CPPFLAGS="$CPPFLAGS $REDZONE"
+  if [ x"$MODE" = x"tiny" ] || [ x"$MODE" = x"x86_64-tiny" ]; then
+    # tiny libc is built without x87, which changes the long double abi
+    # this is needed by the preprocessor too, since it defines LDBL_*
+    CPPFLAGS="$CPPFLAGS -mlong-double-64"
+  fi
 elif [ x"$ARCH" = x"aarch64" ]; then
   OBJCOPYFLAGS="-S"
   PAGESZ=16384

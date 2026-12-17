@@ -21,6 +21,9 @@
 #include "libc/stdio/stdio.h"
 #include "libc/testlib/testlib.h"
 
+// tiny mode printf() never allocates memory
+#ifndef NOGDTOA
+
 static void limit_memory_to_1mb() {
   struct rlimit limit = {};
   ASSERT_GE(getrlimit(RLIMIT_AS, &limit), 0);
@@ -57,3 +60,5 @@ TEST(snprintf, enomemFloat) {
   check_long_double_format_enomem("%.1000000Lg");
   check_long_double_format_enomem("%.1000000Le");
 }
+
+#endif /* NOGDTOA */

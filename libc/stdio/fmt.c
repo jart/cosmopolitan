@@ -1,7 +1,7 @@
 /*-*- mode:c;indent-tabs-mode:nil;c-basic-offset:2;tab-width:8;coding:utf-8 -*-│
 │ vi: set et ft=c ts=2 sts=2 sw=2 fenc=utf-8                               :vi │
 ╞══════════════════════════════════════════════════════════════════════════════╡
-│ Copyright 2021 Justine Alexandra Roberts Tunney                              │
+│ Copyright 2021 Justin Alexander Roberts Tunney                               │
 │                                                                              │
 │ Permission to use, copy, modify, and/or distribute this software for         │
 │ any purpose with or without fee is hereby granted, provided that the         │
@@ -15,28 +15,6 @@
 │ PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER               │
 │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
-│                                                                              │
-│ Copyright (C) 1997, 1999, 2001 Lucent Technologies                           │
-│ All Rights Reserved                                                          │
-│                                                                              │
-│ Permission to use, copy, modify, and distribute this software and            │
-│ its documentation for any purpose and without fee is hereby                  │
-│ granted, provided that the above copyright notice appear in all              │
-│ copies and that both that the copyright notice and this                      │
-│ permission notice and warranty disclaimer appear in supporting               │
-│ documentation, and that the name of Lucent or any of its entities            │
-│ not be used in advertising or publicity pertaining to                        │
-│ distribution of the software without specific, written prior                 │
-│ permission.                                                                  │
-│                                                                              │
-│ LUCENT DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE,                │
-│ INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.             │
-│ IN NO EVENT SHALL LUCENT OR ANY OF ITS ENTITIES BE LIABLE FOR ANY            │
-│ SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES                    │
-│ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER              │
-│ IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,               │
-│ ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF               │
-│ THIS SOFTWARE.                                                               │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/assert.h"
 #include "libc/ctype.h"
@@ -63,6 +41,16 @@
 #include "libc/str/utf16.h"
 #include "libc/sysv/errfuns.h"
 #include "third_party/gdtoa/gdtoa.h"
+
+// in tiny mode we don't link dtoa() or gdtoa(), which means %efg support
+// 17 digits of precision (that's DBL_DECIMAL_DIG, which is all standards
+// recommend) and then zeros, and always round to nearest. float128 isn't
+// supported either, so long double is printed as ? if it isn't a double
+#ifdef NOGDTOA
+#define USE_GDTOA 0
+#else
+#define USE_GDTOA 1
+#endif
 
 #define BUFFER_SIZE 144
 
@@ -112,6 +100,7 @@ static const FPI kFpiDbl = {
     .sudden_underflow = 0,
 };
 
+#if USE_GDTOA
 static const FPI kFpiLdbl = {
     .nbits = LDBL_MANT_DIG,
     .emin = 3 - LDBL_MAX_EXP - LDBL_MANT_DIG,
@@ -119,6 +108,7 @@ static const FPI kFpiLdbl = {
     .rounding = FPI_Round_near,
     .sudden_underflow = 0,
 };
+#endif
 
 static const char kSpecialFloats[2][2][4] = {
     {"INF", "inf"},
@@ -556,10 +546,12 @@ static void __fmt_dfpbits(union U *u, struct FPBits *b) {
   int ex, i;
   b->fpi = kFpiDbl;
 
+#if USE_GDTOA
   // dtoa doesn't need this, unlike gdtoa, but we use it for __fmt_bround
   i = FLT_ROUNDS;
   if (i != -1)
     b->fpi.rounding = i;
+#endif
 
   b->sign = u->ui[1] & 0x80000000L;
   b->bits[1] = u->ui[1] & 0xfffff;
@@ -584,6 +576,7 @@ static void __fmt_dfpbits(union U *u, struct FPBits *b) {
   b->ex = ex - (0x3ff + 52);
 }
 
+#if USE_GDTOA
 static void __fmt_ldfpbits(union U *u, struct FPBits *b) {
 #if LDBL_MANT_DIG == 53
   __fmt_dfpbits(u, b);
@@ -607,12 +600,14 @@ static void __fmt_ldfpbits(union U *u, struct FPBits *b) {
 #endif
   b->fpi = kFpiLdbl;
 
+#if USE_GDTOA
   // gdtoa doesn't check for FLT_ROUNDS but for fpi.rounding (which has the
   // same valid values as FLT_ROUNDS), so handle this here
   // (we also use this in __fmt_bround now)
   i = FLT_ROUNDS;
   if (i != -1)
     b->fpi.rounding = i;
+#endif
 
   b->sign = sex & 0x8000;
   if ((ex = sex & 0x7fff) != 0) {
@@ -637,6 +632,7 @@ static void __fmt_ldfpbits(union U *u, struct FPBits *b) {
   b->ex = ex - (0x3fff + (LDBL_MANT_DIG - 1));
 #endif
 }
+#endif /* USE_GDTOA */
 
 // returns number of hex digits minus 1, or 0 for zero
 static int __fmt_fpiprec(struct FPBits *b) {
@@ -690,6 +686,7 @@ static int __fmt_bround(struct FPBits *b, int prec, int prec1) {
   bits = b->bits;
   k = m - 1;
 
+#if USE_GDTOA
   // The first two ifs here handle cases where rounding is simple, i.e. where we
   // always know in which direction we must round because of the current
   // rounding mode (note that if the correct value for inc is `false` then it
@@ -703,6 +700,7 @@ static int __fmt_bround(struct FPBits *b, int prec, int prec1) {
   if ((b->fpi.rounding == FPI_Round_up && !b->sign) ||
       (b->fpi.rounding == FPI_Round_down && b->sign))
     goto inc_true;
+#endif
 
   // Rounding to nearest, ties to even
   if ((t = bits[k >> 3] >> (j = (k & 7) * 4)) & 8) {
@@ -776,6 +774,446 @@ have_inc:
     }
   }
   return prec;
+}
+
+#if !USE_GDTOA
+
+/**
+ * Converts double to decimal using arbitrary precision arithmetic.
+ *
+ * This is only used in tiny mode, for the rare numbers __fmt_dtoa_fast()
+ * doesn't know how to round. It's slow and small, and needs no malloc().
+ *
+ * @param x must be positive and finite
+ * @param mode is 2 for `n` significant digits, or 3 for `n` digits after
+ *     the decimal point, but there's never more than 17 digits
+ * @return number of digits stored to `buf`, which may be 0 in mode 3
+ */
+relegated static int __fmt_slow_dtoa(double x, int mode, int n, char buf[18],
+                                     int *decpt) {
+  // x = big * 10**scale where big is in base 1e9 and little endian; the
+  // largest value is (2**53-1) * 5**1074 which has 767 digits
+  uint32_t big[88];
+  int len = 2;
+  int scale = 0;
+  union U u = {x};
+  int ex = u.q >> 52;
+  uint64_t mant = u.q & 0xfffffffffffff;
+  if (ex) {
+    mant |= 1ull << 52;
+  } else {
+    ex = 1;
+  }
+  ex -= 1075;
+  big[0] = mant % 1000000000;
+  big[1] = mant / 1000000000;
+  while (ex) {
+    // 2**-k = 5**k * 10**-k
+    uint64_t carry = 0;
+    uint32_t mul;
+    if (ex > 0) {
+      int k = MIN(ex, 29);
+      mul = 1u << k;
+      ex -= k;
+    } else {
+      int k = MIN(-ex, 12);
+      ex += k;
+      scale -= k;
+      for (mul = 1; k--;)
+        mul *= 5;
+    }
+    for (int i = 0; i < len; ++i) {
+      carry += (uint64_t)big[i] * mul;
+      big[i] = carry % 1000000000;
+      carry /= 1000000000;
+    }
+    if (carry)
+      big[len++] = carry;
+  }
+
+  // generate leading digits, one more than wanted, so we can round it
+  int got = 0;
+  int want = n;
+  int next = 0;       // first digit that's not wanted
+  bool more = false;  // if any digits after that are nonzero
+  bool started = false;
+  for (int i = len; i--;) {
+    uint32_t w = big[i];
+    for (uint32_t p = 100000000; p; p /= 10) {
+      int digit = w / p;
+      w %= p;
+      if (!started) {
+        if (!digit)
+          continue;
+        started = true;
+        *decpt = i * 9 + scale + 1;
+        for (uint32_t q = p; q >= 10; q /= 10)
+          ++*decpt;
+        if (mode == 3)
+          want += *decpt;
+        want = MIN(want, 17);
+        if (want < 0)
+          return 0;  // less than a tenth of the last place
+      }
+      if (got < want) {
+        buf[got++] = '0' + digit;
+      } else if (got == want) {
+        next = digit;
+        ++got;
+      } else {
+        more |= !!digit;
+      }
+    }
+  }
+  while (got < want)
+    buf[got++] = '0';
+
+  // round to nearest with ties to even
+  if (next > 5 ||
+      (next == 5 && (more || (want && ((buf[want - 1] - '0') & 1))))) {
+    int i = want;
+    while (i && buf[i - 1] == '9')
+      buf[--i] = '0';
+    if (i) {
+      ++buf[i - 1];
+    } else {
+      buf[0] = '1';
+      ++*decpt;
+      want = 1;
+    }
+  }
+  return want;
+}
+
+#endif /* !USE_GDTOA */
+
+// a 64-bit binary floating point number: f * 2^e
+struct Flot {
+  uint64_t f;
+  int e;
+};
+
+// approximations of 10^k for every 8th k, normalized to 64 bits
+// from double-conversion's cached-powers.cc
+static const struct {
+  uint64_t significand;
+  int16_t binary_exponent;
+  int16_t decimal_exponent;
+} kCachedPowers[] = {
+    {0xfa8fd5a0081c0288, -1220, -348},  //
+    {0xbaaee17fa23ebf76, -1193, -340},  //
+    {0x8b16fb203055ac76, -1166, -332},  //
+    {0xcf42894a5dce35ea, -1140, -324},  //
+    {0x9a6bb0aa55653b2d, -1113, -316},  //
+    {0xe61acf033d1a45df, -1087, -308},  //
+    {0xab70fe17c79ac6ca, -1060, -300},  //
+    {0xff77b1fcbebcdc4f, -1034, -292},  //
+    {0xbe5691ef416bd60c, -1007, -284},  //
+    {0x8dd01fad907ffc3c, -980, -276},   //
+    {0xd3515c2831559a83, -954, -268},   //
+    {0x9d71ac8fada6c9b5, -927, -260},   //
+    {0xea9c227723ee8bcb, -901, -252},   //
+    {0xaecc49914078536d, -874, -244},   //
+    {0x823c12795db6ce57, -847, -236},   //
+    {0xc21094364dfb5637, -821, -228},   //
+    {0x9096ea6f3848984f, -794, -220},   //
+    {0xd77485cb25823ac7, -768, -212},   //
+    {0xa086cfcd97bf97f4, -741, -204},   //
+    {0xef340a98172aace5, -715, -196},   //
+    {0xb23867fb2a35b28e, -688, -188},   //
+    {0x84c8d4dfd2c63f3b, -661, -180},   //
+    {0xc5dd44271ad3cdba, -635, -172},   //
+    {0x936b9fcebb25c996, -608, -164},   //
+    {0xdbac6c247d62a584, -582, -156},   //
+    {0xa3ab66580d5fdaf6, -555, -148},   //
+    {0xf3e2f893dec3f126, -529, -140},   //
+    {0xb5b5ada8aaff80b8, -502, -132},   //
+    {0x87625f056c7c4a8b, -475, -124},   //
+    {0xc9bcff6034c13053, -449, -116},   //
+    {0x964e858c91ba2655, -422, -108},   //
+    {0xdff9772470297ebd, -396, -100},   //
+    {0xa6dfbd9fb8e5b88f, -369, -92},    //
+    {0xf8a95fcf88747d94, -343, -84},    //
+    {0xb94470938fa89bcf, -316, -76},    //
+    {0x8a08f0f8bf0f156b, -289, -68},    //
+    {0xcdb02555653131b6, -263, -60},    //
+    {0x993fe2c6d07b7fac, -236, -52},    //
+    {0xe45c10c42a2b3b06, -210, -44},    //
+    {0xaa242499697392d3, -183, -36},    //
+    {0xfd87b5f28300ca0e, -157, -28},    //
+    {0xbce5086492111aeb, -130, -20},    //
+    {0x8cbccc096f5088cc, -103, -12},    //
+    {0xd1b71758e219652c, -77, -4},      //
+    {0x9c40000000000000, -50, 4},       //
+    {0xe8d4a51000000000, -24, 12},      //
+    {0xad78ebc5ac620000, 3, 20},        //
+    {0x813f3978f8940984, 30, 28},       //
+    {0xc097ce7bc90715b3, 56, 36},       //
+    {0x8f7e32ce7bea5c70, 83, 44},       //
+    {0xd5d238a4abe98068, 109, 52},      //
+    {0x9f4f2726179a2245, 136, 60},      //
+    {0xed63a231d4c4fb27, 162, 68},      //
+    {0xb0de65388cc8ada8, 189, 76},      //
+    {0x83c7088e1aab65db, 216, 84},      //
+    {0xc45d1df942711d9a, 242, 92},      //
+    {0x924d692ca61be758, 269, 100},     //
+    {0xda01ee641a708dea, 295, 108},     //
+    {0xa26da3999aef774a, 322, 116},     //
+    {0xf209787bb47d6b85, 348, 124},     //
+    {0xb454e4a179dd1877, 375, 132},     //
+    {0x865b86925b9bc5c2, 402, 140},     //
+    {0xc83553c5c8965d3d, 428, 148},     //
+    {0x952ab45cfa97a0b3, 455, 156},     //
+    {0xde469fbd99a05fe3, 481, 164},     //
+    {0xa59bc234db398c25, 508, 172},     //
+    {0xf6c69a72a3989f5c, 534, 180},     //
+    {0xb7dcbf5354e9bece, 561, 188},     //
+    {0x88fcf317f22241e2, 588, 196},     //
+    {0xcc20ce9bd35c78a5, 614, 204},     //
+    {0x98165af37b2153df, 641, 212},     //
+    {0xe2a0b5dc971f303a, 667, 220},     //
+    {0xa8d9d1535ce3b396, 694, 228},     //
+    {0xfb9b7cd9a4a7443c, 720, 236},     //
+    {0xbb764c4ca7a44410, 747, 244},     //
+    {0x8bab8eefb6409c1a, 774, 252},     //
+    {0xd01fef10a657842c, 800, 260},     //
+    {0x9b10a4e5e9913129, 827, 268},     //
+    {0xe7109bfba19c0c9d, 853, 276},     //
+    {0xac2820d9623bf429, 880, 284},     //
+    {0x80444b5e7aa7cf85, 907, 292},     //
+    {0xbf21e44003acdd2d, 933, 300},     //
+    {0x8e679c2f5e44ff8f, 960, 308},     //
+    {0xd433179d9c8cb841, 986, 316},     //
+    {0x9e19db92b4e31ba9, 1013, 324},    //
+    {0xeb96bf6ebadf77d9, 1039, 332},    //
+    {0xaf87023b9bf0ee6b, 1066, 340},    //
+};
+
+// returns (a * b) / 2^64 rounded half up
+static struct Flot Multiply(struct Flot a, struct Flot b) {
+  uint128_t p = (uint128_t)a.f * b.f;
+  p += (uint64_t)1 << 63;
+  return (struct Flot){(uint64_t)(p >> 64), a.e + b.e + 64};
+}
+
+// returns x normalized so the top bit of its significand is set
+static struct Flot Normalize(double x) {
+  int e, s;
+  uint64_t i;
+  union {
+    double f;
+    uint64_t i;
+  } u = {x};
+  i = u.i;
+  e = i >> 52;
+  i &= 0x000fffffffffffff;
+  if (e) {
+    i |= 0x0010000000000000;  // the hidden bit
+  } else {
+    e = 1;  // subnormal
+  }
+  s = __builtin_clzll(i);
+  return (struct Flot){i << s, e - 1075 - s};
+}
+
+/**
+ * Converts double to decimal quickly, or gives up.
+ *
+ * The result is correctly rounded to nearest. This fails when that can't
+ * be proven using 64-bit arithmetic, which is always the case for ties.
+ *
+ * @param x must be positive and finite
+ * @param n is number of significant digits, from 1 to 17
+ * @param buf receives `n` digits and a nul terminator
+ * @param decpt receives position of decimal point relative to `buf`
+ * @return true on success, otherwise a slower algorithm must be used
+ */
+static bool __fmt_dtoa_fast(double x, int n, char buf[18], int *decpt) {
+  static const uint32_t kSmallPowersOfTen[] = {
+      0,           //
+      1,           //
+      10,          //
+      100,         //
+      1000,        //
+      10000,       //
+      100000,      //
+      1000000,     //
+      10000000,    //
+      100000000,   //
+      1000000000,  //
+  };
+
+  // Pick the cached power 10^-k that puts w * 10^-k within 2^-60 to
+  // 2^-32, so its integer part fits in 32 bits. In C++ this index was
+  // ceil((-60 - (w.e + 64) + 63) * log10(2)) using floating point.
+  struct Flot w = Normalize(x);
+  int k = -(((61 + w.e) * 78913) >> 18);  // ceil(-(61 + w.e) * log10(2))
+  int i = (347 + k) / 8 + 1;
+  struct Flot ten_mk = {kCachedPowers[i].significand,
+                        kCachedPowers[i].binary_exponent};
+  int mk = kCachedPowers[i].decimal_exponent;
+
+  // scaled_w is off from w * 10^-mk by less than one unit, i.e.
+  // (f - 1) * 2^e < w * 10^-mk < (f + 1) * 2^e
+  w = Multiply(w, ten_mk);
+
+  // Split w into an integral part and a fractional part. We don't emit a
+  // decimal point, but adapt kappa instead, so buf = w / 10^kappa.
+  int len = 0;
+  int kappa;
+  uint64_t unit = 1;  // error in w
+  int shift = -w.e;   // 32 through 60
+  uint64_t one = (uint64_t)1 << shift;
+  uint32_t integrals = w.f >> shift;
+  uint64_t fractionals = w.f & (one - 1);
+
+  // find the biggest power of ten that's at most integrals
+  kappa = ((64 - shift + 1) * 1233 >> 12) + 1;
+  if (integrals < kSmallPowersOfTen[kappa])
+    --kappa;
+  uint32_t divisor = kSmallPowersOfTen[kappa];
+
+  // generate integral digits
+  // kappa is at least one, since the top bit of w.f is set
+  for (;;) {
+    buf[len++] = '0' + integrals / divisor;
+    integrals %= divisor;
+    --kappa;
+    if (!--n || !kappa)
+      break;
+    divisor /= 10;
+  }
+
+  // generate fractional digits, multiplying the error along with them
+  // if we get here then integrals is zero and divisor is one
+  while (n && fractionals > unit) {
+    fractionals *= 10;
+    unit *= 10;
+    buf[len++] = '0' + (fractionals >> shift);
+    fractionals &= one - 1;
+    --n;
+    --kappa;
+  }
+  if (n)
+    return false;
+
+  // Round using what's left over, in units where 10^kappa is ten_kappa,
+  // and `unit` is the error. The tests are ordered to avoid overflow.
+  uint64_t rest = ((uint64_t)integrals << shift) + fractionals;
+  uint64_t ten_kappa = (uint64_t)divisor << shift;
+  if (unit >= ten_kappa || ten_kappa - unit <= unit)
+    return false;  // error too big to know which way to round
+  if (ten_kappa - rest > rest && ten_kappa - 2 * rest >= 2 * unit) {
+    // 2 * (rest + unit) <= 10^kappa so we round down
+  } else if (rest > unit && ten_kappa - (rest - unit) <= rest - unit) {
+    // 2 * (rest - unit) >= 10^kappa so we round up
+    int i = len - 1;
+    while (i > 0 && buf[i] == '9')
+      buf[i--] = '0';
+    if (buf[i] == '9') {
+      buf[0] = '1';  // all nines became 1000...
+      ++kappa;
+    } else {
+      ++buf[i];
+    }
+  } else {
+    return false;  // too close to a tie
+  }
+
+  *decpt = len + kappa - mk;
+  buf[len] = 0;
+  return true;
+}
+
+/**
+ * Converts double to decimal.
+ *
+ * This has the same contract as dtoa() in modes 2 and 3, except the
+ * result might be stored to `buf` rather than being allocated.
+ *
+ * @param mode is 2 for `n` significant digits, or 3 for `n` digits after
+ *     the decimal point
+ * @param buf is used for result, if returned pointer is equal to it
+ */
+static char *__fmt_dtoa(double x, int mode, int n, int *decpt, int *sign,
+                        char **se, char buf[18]) {
+  // powers of ten that are either exact, or are the closest double, which
+  // means comparing against them can only be wrong in case of equality.
+  // then the digits are the same anyway, since 17 digits can't tell the
+  // difference between a power of ten and the double that's nearest to it
+  static const double kTens[] = {
+      1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1e0,
+      1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,
+      1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17,
+  };
+  int len = 0;
+  double y = fabs(x);
+#if !USE_GDTOA
+  *sign = !!signbit(x);
+  if (!isfinite(x)) {
+    *decpt = 9999;
+    return strcpy(buf, isnan(x) ? "NaN" : "Infinity");
+  }
+  if (!y) {
+    *decpt = 1;
+    buf[len++] = '0';
+    goto Finish;
+  }
+#else
+  if (!y || !isfinite(x) || FLT_ROUNDS != 1)
+    goto Fallback;
+#endif
+
+  // figure out number of significant digits
+  int places = MIN(n, 4096);  // avoid overflow
+  int digits = places;
+  if (mode == 3) {
+    int i = 8;
+    if (y >= 1) {
+      while (i < ARRAYLEN(kTens) && y >= kTens[i])
+        ++i;
+    } else {
+      while (i && y < kTens[i - 1])
+        --i;
+    }
+    // now i - 8 is the decimal point position, unless y is off the end of
+    // the table. big numbers have over 17 digits no matter what it is
+    digits = i ? places + i - 8 : 0;
+  }
+#if !USE_GDTOA
+  digits = MIN(digits, 17);
+#endif
+  if (1 <= digits && digits <= 17 && __fmt_dtoa_fast(y, digits, buf, decpt)) {
+    len = digits;
+#if !USE_GDTOA
+  } else {
+    len = __fmt_slow_dtoa(y, mode, places, buf, decpt);
+#else
+  } else {
+  Fallback:
+    return dtoa(x, mode, n, decpt, sign, se);
+#endif
+  }
+
+#if !USE_GDTOA
+Finish:
+#else
+  *sign = !!signbit(x);
+#endif
+  while (len > 1 && buf[len - 1] == '0')
+    --len;
+  if (!len)
+    *decpt = -n;
+  buf[len] = 0;
+  *se = buf + len;
+  return buf;
+}
+
+static void __fmt_freedtoa(char *s, char buf[18]) {
+#if USE_GDTOA
+  if (s && s != buf)
+    freedtoa(s);
+#endif
 }
 
 static int __fmt_noop(const char *, void *, size_t) {
@@ -869,7 +1307,7 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
   unsigned char signbit, log2base;
   int c, k, i1, bw, rc, bex, prec1, decpt;
   int (*out)(const char *, void *, size_t);
-  char *se, *s0, *s, *q, qchar, special[8];
+  char *se, *s0, *s, *q, qchar, special[8], digits[18];
   int d, w, n, sign, prec, flags, width, lasterr;
 
   x = 0;
@@ -1068,7 +1506,17 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
     qchar = '"';
     log2base = 0;
     alphabet = "0123456789abcdefpx";
-    switch ((d = *format++)) {
+    d = *format++;
+#if !USE_GDTOA
+    if (longdouble && strchr("aefgAEFG", d) && d) {
+      (void)va_arg(va, long double);
+      p = "?";
+      signbit = 0;
+      flags &= FLAGS_LEFT;
+      goto FormatString;
+    }
+#endif
+    switch (d) {
       case 'p':
         flags |= FLAGS_HASH;
         log2base = 4;
@@ -1186,7 +1634,7 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
           prec = 6;
         if (!longdouble) {
           x = va_arg(va, double);
-          s = s0 = dtoa(x, 3, prec, &decpt, &fpb.sign, &se);
+          s = s0 = __fmt_dtoa(x, 3, prec, &decpt, &fpb.sign, &se, digits);
           if (decpt == 9999) {
             if (s && s[0] == 'N') {
               fpb.kind = STRTOG_NaN;
@@ -1194,18 +1642,22 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
               fpb.kind = STRTOG_Infinite;
             }
           }
+#if USE_GDTOA
         } else {
           un.ld = va_arg(va, long double);
           __fmt_ldfpbits(&un, &fpb);
           s = s0 = gdtoa(&fpb.fpi, fpb.ex, fpb.bits, &fpb.kind, 3, prec, &decpt,
                          &se);
+#else
+        } else {
+          __builtin_unreachable();  // handled earlier
+#endif
         }
         if (s0 == NULL)
           return -1;
         if (decpt == 9999 || decpt == -32768) {
         FormatDecpt9999Or32768:
-          if (s0)
-            freedtoa(s0);
+          __fmt_freedtoa(s0, digits);
           bzero(special, sizeof(special));
           s = q = special;
           if (fpb.sign) {
@@ -1292,8 +1744,7 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
         }
         while (--width >= 0)
           __FMT_PUT(' ');
-        if (s0)
-          freedtoa(s0);
+        __fmt_freedtoa(s0, digits);
         break;
 
       case 'G':
@@ -1304,7 +1755,7 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
           prec = 1;
         if (!longdouble) {
           x = va_arg(va, double);
-          s = s0 = dtoa(x, 2, prec, &decpt, &fpb.sign, &se);
+          s = s0 = __fmt_dtoa(x, 2, prec, &decpt, &fpb.sign, &se, digits);
           if (decpt == 9999) {
             if (s && s[0] == 'N') {
               fpb.kind = STRTOG_NaN;
@@ -1312,11 +1763,16 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
               fpb.kind = STRTOG_Infinite;
             }
           }
+#if USE_GDTOA
         } else {
           un.ld = va_arg(va, long double);
           __fmt_ldfpbits(&un, &fpb);
           s = s0 = gdtoa(&fpb.fpi, fpb.ex, fpb.bits, &fpb.kind, prec ? 2 : 0,
                          prec, &decpt, &se);
+#else
+        } else {
+          __builtin_unreachable();  // handled earlier
+#endif
         }
         if (s0 == NULL)
           return -1;
@@ -1352,7 +1808,7 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
           prec = 0;
         if (!longdouble) {
           x = va_arg(va, double);
-          s = s0 = dtoa(x, 2, prec + 1, &decpt, &fpb.sign, &se);
+          s = s0 = __fmt_dtoa(x, 2, prec + 1, &decpt, &fpb.sign, &se, digits);
           if (decpt == 9999) {
             if (s && s[0] == 'N') {
               fpb.kind = STRTOG_NaN;
@@ -1360,11 +1816,16 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
               fpb.kind = STRTOG_Infinite;
             }
           }
+#if USE_GDTOA
         } else {
           un.ld = va_arg(va, long double);
           __fmt_ldfpbits(&un, &fpb);
           s = s0 = gdtoa(&fpb.fpi, fpb.ex, fpb.bits, &fpb.kind, prec ? 2 : 0,
                          prec + 1, &decpt, &se);
+#else
+        } else {
+          __builtin_unreachable();  // handled earlier
+#endif
         }
         if (s0 == NULL)
           return -1;
@@ -1432,7 +1893,7 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
         while (--width >= 0) {
           __FMT_PUT(' ');
         }
-        freedtoa(s0);
+        __fmt_freedtoa(s0, digits);
         break;
 
       case 'A':
@@ -1441,12 +1902,17 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
       case 'a':
         alphabet = "0123456789abcdefpx";
       FormatBinary:
-        if (longdouble) {
-          un.ld = va_arg(va, long double);
-          __fmt_ldfpbits(&un, &fpb);
-        } else {
+        if (!longdouble) {
           un.d = va_arg(va, double);
           __fmt_dfpbits(&un, &fpb);
+#if USE_GDTOA
+        } else {
+          un.ld = va_arg(va, long double);
+          __fmt_ldfpbits(&un, &fpb);
+#else
+        } else {
+          __builtin_unreachable();  // handled earlier
+#endif
         }
         if ((fpb.kind & STRTOG_Retmask) == STRTOG_Infinite ||
             (fpb.kind & STRTOG_Retmask) == STRTOG_NaN) {

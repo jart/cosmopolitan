@@ -437,6 +437,11 @@ if [ x"$OPT" != x"-Os" ] &&
   CFLAGS_AARCH64="${CFLAGS_AARCH64} -fpatchable-function-entry=7,6 $FNO_INLINE_FUNCTIONS_CALLED_ONCE -DFTRACE -DSYSDEBUG"
 fi
 
+# tiny libc is built without x87, which changes the long double abi
+if [ x"$MODE" = x"tiny" ]; then
+  CFLAGS_X86_64="${CFLAGS_X86_64} -mlong-double-64"
+fi
+
 if [ $CPLUSPLUS -eq 1 ]; then
   LDLIBS_X86_64="-lcxx ${LDLIBS_X86_64}"
   LDLIBS_AARCH64="-lcxx ${LDLIBS_AARCH64}"

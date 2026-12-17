@@ -5,6 +5,11 @@
 #include <stdlib.h>
 
 int main(int argc, char *argv[]) {
+#ifdef NOGDTOA
+  // tiny mode only has double precision
+  return !(strtold("1.5", 0) == 1.5L && strtold("1e308", 0) == 1e308);
+#endif
+
   long double x;
 
   /*

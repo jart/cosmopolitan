@@ -17,6 +17,7 @@
 │ PERFORMANCE OF THIS SOFTWARE.                                                │
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/fmt/conv.h"
+#include "libc/math.h"
 #include "libc/runtime/fenv.h"
 #include "third_party/gdtoa/gdtoa.h"
 
@@ -24,6 +25,10 @@
  * Converts string to long double.
  */
 long double strtold(const char *s, char **endptr) {
+#if LDBL_MANT_DIG == 53 || defined(NOGDTOA)
+  // tiny mode only has double precision
+  return strtod(s, endptr);
+#else
   long double x;
 
   // First try with IEEE rounding mode (default is nearest)
@@ -46,6 +51,7 @@ long double strtold(const char *s, char **endptr) {
   }
 
   return x;
+#endif
 }
 
 __weak_reference(strtold, strtold_l);

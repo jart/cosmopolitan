@@ -397,6 +397,8 @@ TEST(strtod, testNearest) {
                gc(xasprintf("%.15g", strtod("-1.79769313486231e+308", NULL))));
 }
 
+// tiny mode printf() only rounds to nearest
+#ifndef NOGDTOA
 TEST(strtod, testDownward) {
   fesetround(FE_DOWNWARD);
   EXPECT_STREQ("-1.79769313486232e+308",
@@ -420,6 +422,7 @@ TEST(strtod, testTowardzero) {
     free(p);
   }
 }
+#endif
 
 BENCH(strtod, bench) {
   char buf[128];

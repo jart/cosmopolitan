@@ -34,6 +34,7 @@
 #include "libc/mem/mem.h"
 #include "libc/stdio/stdio.h"
 #include "libc/str/str.h"
+#include "libc/testlib/benchmark.h"
 #include "libc/testlib/ezbench.h"
 #include "libc/testlib/testlib.h"
 #include "libc/x/xasprintf.h"
@@ -633,34 +634,37 @@ TEST(vsnprintf, issue785) {
 }
 
 BENCH(palandprintf, bench) {
-  EZBENCH2("ascii", donothing, Format(__veil("r", "hiuhcreohucreo")));
-  EZBENCH2("ascii %s", donothing, Format("%s", __veil("r", "hiuhcreohucreo")));
-  EZBENCH2("ascii %`'s", donothing,
-           Format("%`'s", __veil("r", "hiuhcreohucre")));
-  EZBENCH2("utf8 %s", donothing, Format("%s", __veil("r", "hi (╯°□°)╯")));
-  EZBENCH2("snprintf %hs", donothing,
-           Format("%hs", __veil("r", u"hi (╯°□°)╯")));
-  EZBENCH2("snprintf %ls", donothing,
-           Format("%ls", __veil("r", L"hi (╯°□°)╯")));
-  EZBENCH2("23 %x", donothing, Format("%x", __veil("r", 23)));
-  EZBENCH2("23 %d", donothing, Format("%d", __veil("r", 23)));
-  EZBENCH2("%f M_PI", donothing, Format("%f", __veil("x", M_PI)));
-  EZBENCH2("%g M_PI", donothing, Format("%g", __veil("x", M_PI)));
-  EZBENCH2("%a M_PI", donothing, Format("%a", __veil("x", M_PI)));
-  EZBENCH2("%e M_PI", donothing, Format("%e", __veil("x", M_PI)));
-  EZBENCH2("ULONG_MAX %lo", donothing, Format("%lo", __veil("r", ULONG_MAX)));
-  EZBENCH2("INT_MIN %x", donothing, Format("%x", __veil("r", INT_MIN)));
-  EZBENCH2("INT_MIN %d", donothing, Format("%d", __veil("r", INT_MIN)));
-  EZBENCH2("INT_MIN %,d", donothing, Format("%,d", __veil("r", INT_MIN)));
-  EZBENCH2("INT_MIN %ld", donothing, Format("%ld", (long)__veil("r", INT_MIN)));
-  EZBENCH2("LONG_MIN %lx", donothing, Format("%lx", __veil("r", LONG_MIN)));
-  EZBENCH2("LONG_MIN %ld", donothing, Format("%ld", __veil("r", LONG_MIN)));
-  EZBENCH2("INT128_MIN %jjd", donothing, Format("%jjd", INT128_MIN));
-  EZBENCH2("INT128_MIN %jjx", donothing, Format("%jjx", INT128_MIN));
+  BENCHMARK(1000, 1, Format("hiuhcreohucreo"));
+  BENCHMARK(1000, 1, Format("%s", "hiuhcreohucreo"));
+  BENCHMARK(1000, 1, Format("%`'s", "hiuhcreohucre"));
+  BENCHMARK(1000, 1, Format("%s", "hi (╯°□°)╯"));
+  BENCHMARK(1000, 1, Format("%hs", u"hi (╯°□°)╯"));
+  BENCHMARK(1000, 1, Format("%ls", L"hi (╯°□°)╯"));
+  BENCHMARK(1000, 1, Format("%x", 23));
+  BENCHMARK(1000, 1, Format("%d", 23));
+  BENCHMARK(1000, 1, Format("%f", M_PI));
+  BENCHMARK(1000, 1, Format("%g", M_PI));
+  BENCHMARK(1000, 1, Format("%a", M_PI));
+  BENCHMARK(1000, 1, Format("%e", M_PI));
+  BENCHMARK(1000, 1, Format("%lo", ULONG_MAX));
+  BENCHMARK(1000, 1, Format("%x", INT_MIN));
+  BENCHMARK(1000, 1, Format("%d", INT_MIN));
+  BENCHMARK(1000, 1, Format("%,d", INT_MIN));
+  BENCHMARK(1000, 1, Format("%ld", (long)INT_MIN));
+  BENCHMARK(1000, 1, Format("%lx", LONG_MIN));
+  BENCHMARK(1000, 1, Format("%ld", LONG_MIN));
+  /* BENCHMARK( 1000, 1, Format("%jjd", INT128_MIN)); */
+  /* BENCHMARK( 1000, 1, Format("%jjx", INT128_MIN)); */
 #ifdef __x86__
-  EZBENCH2("%Lf M_PI", donothing, Format("%Lf", __veil("t", M_PI)));
-  EZBENCH2("%Lg M_PI", donothing, Format("%Lg", __veil("t", M_PI)));
-  EZBENCH2("%La M_PI", donothing, Format("%La", __veil("t", M_PI)));
-  EZBENCH2("%Le M_PI", donothing, Format("%Le", __veil("t", M_PI)));
+  BENCHMARK(1000, 1, Format("%Lf", M_PI));
+  BENCHMARK(1000, 1, Format("%Lg", M_PI));
+  BENCHMARK(1000, 1, Format("%La", M_PI));
+  BENCHMARK(1000, 1, Format("%Le", M_PI));
 #endif
+  BENCHMARK(1000, 1, Format("%g", M_PI));
+  BENCHMARK(1000, 1, Format("%f", M_PI));
+  BENCHMARK(1000, 1, Format("%a", M_PI));
+  BENCHMARK(1000, 1, Format("%g", 12358.382893));
+  BENCHMARK(1000, 1, Format("%f", 12358.382893));
+  BENCHMARK(1000, 1, Format("%a", 12358.382893));
 }

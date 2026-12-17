@@ -231,6 +231,17 @@ The following supplemental flags are defined by cosmocc:
   tooling), because the tiny runtime needs to do less work at process
   startup.
 
+  Tiny mode has a smaller `printf()`. Its `%e`, `%f` and `%g` directives
+  support 17 significant digits, after which you'll get zeros, and they
+  always round to nearest. That's enough to represent any `double`.
+
+  The x87 FPU isn't used by the tiny runtime. On x86-64 `-mtiny` makes
+  `long double` the same size as `double`. If your code uses that type,
+  then you need to pass `-mtiny` when compiling your objects, as well as
+  when linking them. On ARM64 the type is still 128-bit, since GCC has no
+  flag to change that, but tiny mode doesn't support it: `printf("%Lf")`
+  prints `?` and `strtold()` only has the precision of `strtod()`.
+
 - `-msysv` is the same as the default build mode, except support for
   Windows and bare metal is removed from runtime libraries. Since
   supporting POSIX on Windows is about as hard as building an operating

@@ -14,7 +14,7 @@
 
 __static_yoink("huge_compiler_rt_license");
 
-#if !_ARCH_PPC
+#if !_ARCH_PPC && !defined(NOX87)
 
 #include "third_party/compiler_rt/int_lib.h"
 

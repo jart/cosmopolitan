@@ -46,7 +46,7 @@ _Float64 __extendbfdf2(__bf16 f) {
   return __extendbfsf2(f);
 }
 
-#ifdef __x86_64__
+#if defined(__x86_64__) && !defined(NOX87)
 __float80 __extendbfxf2(__bf16 f) {
   return __extendbfsf2(f);
 }
@@ -84,7 +84,7 @@ __bf16 __truncdfbf2(_Float64 f) {
   return __truncsfbf2(f);
 }
 
-#ifdef __x86_64__
+#if defined(__x86_64__) && !defined(NOX87)
 __bf16 __truncxfbf2(__float80 f) {
   return __truncsfbf2(f);
 }

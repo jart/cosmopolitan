@@ -19,7 +19,11 @@
 #include <fenv.h>
 
 int fegetexcept(void) {
-#ifdef __x86_64__
+#if defined(__x86_64__) && defined(NOX87)
+  unsigned mxcsr;
+  asm("stmxcsr\t%0" : "=m"(mxcsr));
+  return ~(mxcsr >> 7) & FE_ALL_EXCEPT;
+#elifdef __x86_64__
   unsigned short int exc;
   asm("fstcw %0" : "=m"(*&exc));
   return ~exc & FE_ALL_EXCEPT;
