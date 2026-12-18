@@ -14,7 +14,6 @@ typedef int64_t fsfilcnt_t; /* uint32_t on xnu */
 typedef uint32_t gid_t;
 typedef int32_t id_t; /* int32_t on linux/freebsd/etc. */
 typedef uint32_t in_addr_t;
-typedef uint32_t in_addr_t;
 typedef uint16_t in_port_t;
 typedef uint64_t ino_t;
 typedef int32_t key_t;
