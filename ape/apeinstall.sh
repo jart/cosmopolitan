@@ -109,34 +109,6 @@ fi
 
 if [ x"$(uname -s)" = xLinux ]; then
 
-  if [ -e /proc/sys/fs/binfmt_misc/APE ]; then
-    echo >&2
-    echo it looks like APE is already registered with binfmt_misc >&2
-    echo To reinstall please run ape/apeuninstall.sh first >&2
-    echo please check that it is mapped to ape not /bin/sh >&2
-    echo cat /proc/sys/fs/binfmt_misc/APE >&2
-    cat /proc/sys/fs/binfmt_misc/APE >&2
-    exit
-  fi
-
-  if ! [ -e /proc/sys/fs/binfmt_misc ]; then
-    echo >&2
-    echo loading binfmt_misc into your kernel >&2
-    echo you may need to edit configs to persist across reboot >&2
-    echo $SUDO modprobe binfmt_misc >&2
-    $SUDO modprobe binfmt_misc || exit
-    echo done >&2
-  fi
-
-  if ! [ -e /proc/sys/fs/binfmt_misc/register ]; then
-    echo >&2
-    echo mounting binfmt_misc into your kernel >&2
-    echo you may need to edit configs to persist across reboot >&2
-    echo $SUDO mount -t binfmt_misc none /proc/sys/fs/binfmt_misc >&2
-    $SUDO mount -t binfmt_misc none /proc/sys/fs/binfmt_misc || exit
-    echo done >&2
-  fi
-
   uname_r="$(uname -r)"
   if printf '%s\n%s\n' 5.12 "$uname_r" | sort -CV; then
     FLAGS=FP
@@ -144,22 +116,72 @@ if [ x"$(uname -s)" = xLinux ]; then
     FLAGS=F
   fi
 
-  echo >&2
-  echo registering APE with binfmt_misc >&2
-  echo you may need to edit configs to persist across reboot >&2
-  echo '$SUDO sh -c "echo '"'"':APE:M::MZqFpD::/usr/bin/ape:'"$FLAGS'"' >/proc/sys/fs/binfmt_misc/register"' >&2
-  $SUDO sh -c "echo ':APE:M::MZqFpD::/usr/bin/ape:$FLAGS' >/proc/sys/fs/binfmt_misc/register" || exit
-  echo '$SUDO sh -c "echo '"'"':APE-jart:M::jartsr::/usr/bin/ape:'"$FLAGS'"' >/proc/sys/fs/binfmt_misc/register"' >&2
-  $SUDO sh -c "echo ':APE-jart:M::jartsr::/usr/bin/ape:$FLAGS' >/proc/sys/fs/binfmt_misc/register" || exit
-  echo done >&2
+  # make the registration persist across reboots. systemd-binfmt reads
+  # /etc/binfmt.d/*.conf at boot (it also mounts binfmt_misc for us) and
+  # openrc's binfmt service reads the same directory, so we write there
+  BINFMT_CONF=/etc/binfmt.d/ape.conf
+  if [ -d /run/systemd/system ] ||
+     [ -d /etc/binfmt.d ] ||
+     [ -x /etc/init.d/binfmt ]; then
+    echo >&2
+    echo "installing $BINFMT_CONF so APE stays registered across reboots" >&2
+    echo "$SUDO mkdir -p ${BINFMT_CONF%/*}" >&2
+    $SUDO mkdir -p "${BINFMT_CONF%/*}" || exit
+    echo "$SUDO tee $BINFMT_CONF" >&2
+    printf ':APE:M::MZqFpD::/usr/bin/ape:%s\n:APE-jart:M::jartsr::/usr/bin/ape:%s\n' \
+           "$FLAGS" "$FLAGS" | $SUDO tee "$BINFMT_CONF" >&2 || exit
+    echo done >&2
+    PERSISTED=1
+  else
+    PERSISTED=
+  fi
+
+  if [ -e /proc/sys/fs/binfmt_misc/APE ]; then
+    echo >&2
+    echo it looks like APE is already registered with binfmt_misc >&2
+    echo To reinstall please run ape/apeuninstall.sh first >&2
+    echo please check that it is mapped to ape not /bin/sh >&2
+    echo cat /proc/sys/fs/binfmt_misc/APE >&2
+    cat /proc/sys/fs/binfmt_misc/APE >&2
+  else
+
+    if ! [ -e /proc/sys/fs/binfmt_misc ]; then
+      echo >&2
+      echo loading binfmt_misc into your kernel >&2
+      echo $SUDO modprobe binfmt_misc >&2
+      $SUDO modprobe binfmt_misc || exit
+      echo done >&2
+    fi
+
+    if ! [ -e /proc/sys/fs/binfmt_misc/register ]; then
+      echo >&2
+      echo mounting binfmt_misc into your kernel >&2
+      echo $SUDO mount -t binfmt_misc none /proc/sys/fs/binfmt_misc >&2
+      $SUDO mount -t binfmt_misc none /proc/sys/fs/binfmt_misc || exit
+      echo done >&2
+    fi
+
+    echo >&2
+    echo registering APE with binfmt_misc >&2
+    echo '$SUDO sh -c "echo '"'"':APE:M::MZqFpD::/usr/bin/ape:'"$FLAGS'"' >/proc/sys/fs/binfmt_misc/register"' >&2
+    $SUDO sh -c "echo ':APE:M::MZqFpD::/usr/bin/ape:$FLAGS' >/proc/sys/fs/binfmt_misc/register" || exit
+    echo '$SUDO sh -c "echo '"'"':APE-jart:M::jartsr::/usr/bin/ape:'"$FLAGS'"' >/proc/sys/fs/binfmt_misc/register"' >&2
+    $SUDO sh -c "echo ':APE-jart:M::jartsr::/usr/bin/ape:$FLAGS' >/proc/sys/fs/binfmt_misc/register" || exit
+    echo done >&2
+  fi
 
   if [ x"$(cat /proc/sys/fs/binfmt_misc/status)" = xdisabled ]; then
     echo >&2
     echo enabling binfmt_misc >&2
-    echo you may need to edit configs to persist across reboot >&2
     echo $SUDO sh -c 'echo 1 >/proc/sys/fs/binfmt_misc/status' >&2
     $SUDO sh -c 'echo 1 >/proc/sys/fs/binfmt_misc/status' || exit
     echo done >&2
+  fi
+
+  if [ -z "$PERSISTED" ]; then
+    echo >&2
+    echo "your system doesn't appear to use systemd or /etc/binfmt.d" >&2
+    echo "so you may need to edit configs to persist across reboot" >&2
   fi
 
 fi

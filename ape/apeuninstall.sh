@@ -25,6 +25,7 @@ fi
   echo "APE Uninstaller intends to run (in pseudo-shell)"
   echo
   echo "    sudo echo -1 into /proc/sys/fs/binfmt_misc/APE*"
+  echo "    sudo rm -f /etc/binfmt.d/ape.conf"
   echo "    sudo rm -f /usr/bin/ape ~/.ape /tmp/.ape # etc."
   echo
   echo "You may then use ape/apeinstall.sh to reinstall it"
@@ -37,6 +38,11 @@ for f in /proc/sys/fs/binfmt_misc/APE*; do
     $SUDO sh -c "echo -1 >$f" || exit
   fi
 done
+
+# persistent binfmt_misc registration
+if [ -f /etc/binfmt.d/ape.conf ]; then
+  $SUDO rm -f /etc/binfmt.d/ape.conf
+fi
 
 # system installation
 if [ -f /usr/bin/ape ]; then

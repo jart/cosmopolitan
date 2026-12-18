@@ -1650,7 +1650,7 @@ static char *FinishGeneratingDosHeader(char *p) {
   uint8_t digest[32];
   Hacl_Hash_Blake2b_digest(hasher, digest);
   uint64_t w = READ64LE(digest);
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < 7; ++i) {  // strlen("justin") + 7 keeps mz stub 64b
     *q++ = "0123456789abcdefghijklmnopqrstuvwxyz"[w % 36];
     w /= 36;
   }
@@ -1949,6 +1949,24 @@ int main(int argc, char *argv[]) {
                     "[ -x \"$t\" ] && "
                     "exec \"$t\" \"$o\" \"$@\"\n");
 
+    // the commands we use below to extract the ape loader (e.g. gzip,
+    // dd) could themselves be ape executables, e.g. if the user put
+    // ape-based coreutils in their $PATH. in that case they'll need a
+    // loader too, and they'd try to extract it with gzip, which would
+    // recurse until the system can't fork anymore. so we set a guard
+    // in the environment while extracting, to detect that situation.
+    if (loaders.n)
+      p = stpcpy(p, "if [ -n \"$_APE_EXTRACTING_LOADER\" ]; then\n"
+                    "echo \"$0: error: ape loader extraction recursed "
+                    "because commands it needs (e.g. gzip, dd) are ape "
+                    "executables too; you appear to be using ape-based "
+                    "coreutils, so you must install the ape loader "
+                    "(see ape/apeinstall.sh)\" >&2\n"
+                    "exit 127\n"
+                    "fi\n"
+                    "_APE_EXTRACTING_LOADER=1\n"
+                    "export _APE_EXTRACTING_LOADER\n");
+
     // otherwise this is a fresh install so consider the platform
     p = stpcpy(p, "m=$(uname -m 2>/dev/null) || m=x86_64\n");
     if (support_vector & _HOSTXNU)
@@ -2010,7 +2028,8 @@ int main(int argc, char *argv[]) {
         p = stpcpy(p, "exit\n");
         p = stpcpy(p, "fi\n");  // </--assimilate>
       } else {
-        p = stpcpy(p, "exec \"$o\" \"$@\"\n");
+        p = stpcpy(p, "unset _APE_EXTRACTING_LOADER\n"
+                      "exec \"$o\" \"$@\"\n");
         p = stpcpy(p, "fi\n");  // </GenerateScriptIfMachine>
       }
     }
@@ -2061,7 +2080,8 @@ int main(int argc, char *argv[]) {
           p = stpcpy(p, "exit\n");  // --assimilate
           p = stpcpy(p, "fi\n");
         } else {
-          p = stpcpy(p, "exec \"$o\" \"$@\"\n");
+          p = stpcpy(p, "unset _APE_EXTRACTING_LOADER\n"
+                        "exec \"$o\" \"$@\"\n");
         }
         p = stpcpy(p, "fi\n");
         gotsome = true;
@@ -2094,7 +2114,8 @@ int main(int argc, char *argv[]) {
           }
           p = stpcpy(p, "chmod 755 \"$t.$$\" ||exit\n"
                         "mv -f \"$t.$$\" \"$t\" ||exit\n");
-          p = stpcpy(p, "exec \"$t\" \"$o\" \"$@\"\n"
+          p = stpcpy(p, "unset _APE_EXTRACTING_LOADER\n"
+                        "exec \"$t\" \"$o\" \"$@\"\n"
                         "fi\n");  // </if-machine>
           gotsome = true;
         }
@@ -2124,6 +2145,7 @@ int main(int argc, char *argv[]) {
                       "mv -f \"$t.c.$$\" \"$t.c\" ||exit\n"
                       "cc -w -O -o \"$t.$$\" \"$t.c\" ||exit\n"
                       "mv -f \"$t.$$\" \"$t\" ||exit\n"
+                      "unset _APE_EXTRACTING_LOADER\n"
                       "exec \"$t\" \"$o\" \"$@\"\n"
                       "fi\n");  // </if-machine>
         gotsome = true;
@@ -2158,7 +2180,8 @@ int main(int argc, char *argv[]) {
         p = stpcpy(p, " bs=1 2>/dev/null | gzip -dc >\"$t.$$\" ||exit\n"
                       "chmod 755 \"$t.$$\" ||exit\n"
                       "mv -f \"$t.$$\" \"$t\" ||exit\n");
-        p = stpcpy(p, "exec \"$t\" \"$o\" \"$@\"\n"
+        p = stpcpy(p, "unset _APE_EXTRACTING_LOADER\n"
+                      "exec \"$t\" \"$o\" \"$@\"\n"
                       "fi\n");
         gotsome = true;
       }
@@ -2187,7 +2210,8 @@ int main(int argc, char *argv[]) {
       p = stpcpy(p, " bs=1 2>/dev/null | gzip -dc >\"$t.$$\" ||exit\n"
                     "chmod 755 \"$t.$$\" ||exit\n"
                     "mv -f \"$t.$$\" \"$t\" ||exit\n");
-      p = stpcpy(p, "exec \"$t\" \"$o\" \"$@\"\n"
+      p = stpcpy(p, "unset _APE_EXTRACTING_LOADER\n"
+                    "exec \"$t\" \"$o\" \"$@\"\n"
                     "fi\n");
       gotsome = true;
     }
