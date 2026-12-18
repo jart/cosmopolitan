@@ -45,6 +45,9 @@ o/$(MODE)/test/libcxx/%.dbg:				\
 
 o/$(MODE)/test/libcxx/eh_test.dbg: private LDFLAGS += --eh-frame-hdr
 
+o/$(MODE)/test/libcxx/filesystem_test.runs:		\
+		private .PLEDGE = tmppath
+
 $(TEST_LIBCXX_OBJS): private OVERRIDE_CXXFLAGS += -fexceptions -frtti
 
 o/$(MODE)/test/libcxx/openmp_test.o: private CXXFLAGS += -fopenmp -O3
