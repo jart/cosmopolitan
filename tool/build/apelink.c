@@ -1,7 +1,7 @@
 /*-*- mode:c;indent-tabs-mode:nil;c-basic-offset:2;tab-width:8;coding:utf-8 -*-│
 │ vi: set et ft=c ts=2 sts=2 sw=2 fenc=utf-8                               :vi │
 ╞══════════════════════════════════════════════════════════════════════════════╡
-│ Copyright 2023 Justine Alexandra Roberts Tunney                              │
+│ Copyright 2023 Justin Alexander Roberts Tunney                               │
 │                                                                              │
 │ Permission to use, copy, modify, and/or distribute this software for         │
 │ any purpose with or without fee is hereby granted, provided that the         │
@@ -54,9 +54,9 @@
 #include "third_party/zlib/zlib.h"
 #include "tool/build/lib/lib.h"
 
-#define VERSION                     \
-  "apelink v0.1\n"                  \
-  "copyright 2023 justine tunney\n" \
+#define VERSION                    \
+  "apelink v0.2\n"                 \
+  "copyright 2026 justin tunney\n" \
   "https://github.com/jart/cosmopolitan\n"
 
 #define MANUAL                                                 \
@@ -350,11 +350,9 @@ static const char *DescribePhdrType(Elf64_Word p_type) {
 
 static bool IsBinary(const char *p, size_t n) {
   size_t i;
-  for (i = 0; i < n; ++i) {
-    if ((p[i] & 255) < '\t') {
+  for (i = 0; i < n; ++i)
+    if ((p[i] & 255) < '\t')
       return true;
-    }
-  }
   return false;
 }
 
@@ -385,12 +383,10 @@ static char *LoadSourceCode(const char *path) {
   text = Malloc(size + 1);
   text[size] = 0;
   for (i = 0; i < size; i += rc) {
-    if ((rc = pread(fd, text, size - i, i)) <= 0) {
+    if ((rc = pread(fd, text, size - i, i)) <= 0)
       DieSys(path);
-    }
-    if (IsBinary(text, rc)) {
+    if (IsBinary(text, rc))
       Die(path, "source code contains binary data");
-    }
   }
   if (close(fd))
     DieSys(path);
@@ -401,11 +397,9 @@ static char *LoadSourceCode(const char *path) {
 static void Pwrite(const void *data, size_t size, uint64_t offset) {
   ssize_t rc;
   const char *p, *e;
-  for (p = data, e = p + size; p < e; p += (size_t)rc, offset += (size_t)rc) {
-    if ((rc = pwrite(outfd, p, e - p, offset)) == -1) {
+  for (p = data, e = p + size; p < e; p += (size_t)rc, offset += (size_t)rc)
+    if ((rc = pwrite(outfd, p, e - p, offset)) == -1)
       DieSys(outpath);
-    }
-  }
 }
 
 static void LogElfPhdrs(FILE *f, Elf64_Phdr *p, size_t n) {
@@ -417,14 +411,13 @@ static void LogElfPhdrs(FILE *f, Elf64_Phdr *p, size_t n) {
              "FileSiz  "
              "MemSiz   "
              "Flg Align\n");
-  for (i = 0; i < n; ++i) {
+  for (i = 0; i < n; ++i)
     fprintf(f,
             "%-14s 0x%06lx 0x%016lx 0x%016lx 0x%06lx 0x%06lx %c%c%c 0x%04lx\n",
             DescribePhdrType(p[i].p_type), p[i].p_offset, p[i].p_vaddr,
             p[i].p_paddr, p[i].p_filesz, p[i].p_memsz,
             p[i].p_flags & PF_R ? 'R' : ' ', p[i].p_flags & PF_W ? 'W' : ' ',
             p[i].p_flags & PF_X ? 'E' : ' ', p[i].p_align);
-  }
 }
 
 static void LogPeSections(FILE *f, struct NtImageSectionHeader *p, size_t n) {
@@ -436,14 +429,13 @@ static void LogPeSections(FILE *f, struct NtImageSectionHeader *p, size_t n) {
              "FileSiz  "
              "MemSiz   "
              "Flg\n");
-  for (i = 0; i < n; ++i) {
+  for (i = 0; i < n; ++i)
     fprintf(f, "%-14.8s 0x%06lx 0x%016lx 0x%016lx 0x%06lx 0x%06lx %c%c%c\n",
             p[i].Name, p[i].PointerToRawData, p[i].VirtualAddress,
             p[i].VirtualAddress, p[i].SizeOfRawData, p[i].Misc.VirtualSize,
             p[i].Characteristics & kNtPeSectionMemRead ? 'R' : ' ',
             p[i].Characteristics & kNtPeSectionMemWrite ? 'W' : ' ',
             p[i].Characteristics & kNtPeSectionMemExecute ? 'E' : ' ');
-  }
 }
 
 static void ValidateElfImage(Elf64_Ehdr *e, Elf64_Off esize,  //
@@ -486,9 +478,8 @@ static void ValidateElfImage(Elf64_Ehdr *e, Elf64_Off esize,  //
 
   for (i = 0; i < e->e_phnum;) {
     if (p[i].p_type == PT_LOAD && !p[i].p_memsz) {
-      if (i + 1 < e->e_phnum) {
+      if (i + 1 < e->e_phnum)
         memmove(p + i, p + i + 1, (e->e_phnum - (i + 1)) * sizeof(*p));
-      }
       --e->e_phnum;
     } else {
       ++i;
@@ -502,15 +493,13 @@ static void ValidateElfImage(Elf64_Ehdr *e, Elf64_Off esize,  //
   for (i = 0; i < e->e_phnum; ++i) {
     if (p[i].p_type != PT_LOAD)
       continue;
-    if (found_load && p[i].p_vaddr <= last_vaddr) {
+    if (found_load && p[i].p_vaddr <= last_vaddr)
       Die(epath, "ELF PT_LOAD segments must be ordered by p_vaddr");
-    }
     last_vaddr = p[i].p_vaddr;
     found_load = 1;
   }
-  if (!found_load) {
+  if (!found_load)
     Die(epath, "ELF must have at least one PT_LOAD segment");
-  }
 
   // merge adjacent loads that are contiguous with equal protection
   for (i = 0; i + 1 < e->e_phnum;) {
@@ -537,45 +526,33 @@ static void ValidateElfImage(Elf64_Ehdr *e, Elf64_Off esize,  //
   // validate program headers
   bool found_entry = false;
   for (i = 0; i < e->e_phnum; ++i) {
-    if (!isloader && p[i].p_type == PT_INTERP) {
+    if (!isloader && p[i].p_type == PT_INTERP)
       Die(epath, "ELF has PT_INTERP which isn't supported");
-    }
-    if (!isloader && p[i].p_type == PT_DYNAMIC) {
+    if (!isloader && p[i].p_type == PT_DYNAMIC)
       Die(epath, "ELF has PT_DYNAMIC which isn't supported");
-    }
-    if (p[i].p_type != PT_LOAD) {
+    if (p[i].p_type != PT_LOAD)
       continue;
-    }
-    if (!p[i].p_memsz) {
+    if (!p[i].p_memsz)
       Die(epath, "ELF PT_LOAD p_memsz was zero");
-    }
-    if (p[i].p_offset > esize) {
+    if (p[i].p_offset > esize)
       Die(epath, "ELF PT_LOAD p_offset points past EOF");
-    }
-    if (p[i].p_filesz > p[i].p_memsz) {
+    if (p[i].p_filesz > p[i].p_memsz)
       Die(epath, "ELF PT_LOAD p_filesz exceeds p_memsz");
-    }
-    if (p[i].p_align > 1 && (p[i].p_align & (p[i].p_align - 1))) {
+    if (p[i].p_align > 1 && (p[i].p_align & (p[i].p_align - 1)))
       Die(epath, "ELF PT_LOAD p_align must be two power");
-    }
     if (p[i].p_vaddr + p[i].p_memsz < p[i].p_vaddr ||
-        p[i].p_vaddr + p[i].p_memsz + (pagesz - 1) < p[i].p_vaddr) {
+        p[i].p_vaddr + p[i].p_memsz + (pagesz - 1) < p[i].p_vaddr)
       Die(epath, "ELF PT_LOAD p_vaddr + p_memsz overflow");
-    }
     if (p[i].p_offset + p[i].p_filesz < p[i].p_offset ||
-        p[i].p_offset + p[i].p_filesz + (pagesz - 1) < p[i].p_offset) {
+        p[i].p_offset + p[i].p_filesz + (pagesz - 1) < p[i].p_offset)
       Die(epath, "ELF PT_LOAD p_offset + p_filesz overflow");
-    }
     if (p[i].p_align > 1 && ((p[i].p_vaddr & (p[i].p_align - 1)) !=
-                             (p[i].p_offset & (p[i].p_align - 1)))) {
+                             (p[i].p_offset & (p[i].p_align - 1))))
       Die(epath, "ELF p_vaddr incongruent w/ p_offset modulo p_align");
-    }
-    if ((p[i].p_vaddr & (pagesz - 1)) != (p[i].p_offset & (pagesz - 1))) {
+    if ((p[i].p_vaddr & (pagesz - 1)) != (p[i].p_offset & (pagesz - 1)))
       Die(epath, "ELF p_vaddr incongruent w/ p_offset modulo AT_PAGESZ");
-    }
-    if (p[i].p_offset + p[i].p_filesz > esize) {
+    if (p[i].p_offset + p[i].p_filesz > esize)
       Die(epath, "ELF PT_LOAD p_offset and p_filesz overlaps image EOF");
-    }
     Elf64_Off a = p[i].p_vaddr & -pagesz;
     Elf64_Off b = (p[i].p_vaddr + p[i].p_memsz + (pagesz - 1)) & -pagesz;
     for (j = i + 1; j < e->e_phnum; ++j) {
@@ -583,56 +560,47 @@ static void ValidateElfImage(Elf64_Ehdr *e, Elf64_Off esize,  //
         continue;
       Elf64_Off c = p[j].p_vaddr & -pagesz;
       Elf64_Off d = (p[j].p_vaddr + p[j].p_memsz + (pagesz - 1)) & -pagesz;
-      if (MAX(a, c) < MIN(b, d)) {
+      if (MAX(a, c) < MIN(b, d))
         Die(epath,
             "ELF PT_LOAD phdrs %d and %d overlap each others virtual memory");
-      }
     }
     if (e->e_machine == EM_AARCH64 &&
-        p[i].p_vaddr + p[i].p_memsz > 0x0001000000000000) {
+        p[i].p_vaddr + p[i].p_memsz > 0x0001000000000000)
       Die(epath, "this is an ARM ELF program but it loads to virtual"
                  " memory addresses outside the legal range [0,2^48)");
-    }
     if (e->e_machine == EM_NEXGEN32E &&
         !(-140737488355328 <= (Elf64_Sxword)p[i].p_vaddr &&
-          (Elf64_Sxword)(p[i].p_vaddr + p[i].p_memsz) <= 140737488355328)) {
+          (Elf64_Sxword)(p[i].p_vaddr + p[i].p_memsz) <= 140737488355328))
       Die(epath, "this is an x86-64 ELF program, but it loads to virtual"
                  " memory addresses outside the legal range [-2^47,2^47)");
-    }
     if (e->e_type == ET_EXEC &&           //
         (support_vector & _HOSTMETAL) &&  //
-        (Elf64_Sxword)p[i].p_vaddr < 0x200000) {
+        (Elf64_Sxword)p[i].p_vaddr < 0x200000)
       Die(epath, "ELF program header loads to address less than 2mb even"
                  " though you have userspace OSes in your support vector");
-    }
     if (!isloader &&                   //
         e->e_type == ET_EXEC &&        //
         !(p[i].p_vaddr >> 32) &&       //
         e->e_machine == EM_AARCH64 &&  //
-        (support_vector & _HOSTXNU)) {
+        (support_vector & _HOSTXNU))
       Die(epath, "ELF program header loads to address less than 4gb even"
                  " though you have XNU on AARCH64 in your support vector"
                  " which forbids 32-bit pointers without any compromises");
-    }
     if ((p[i].p_flags & (PF_W | PF_X)) == (PF_W | PF_X)) {
-      if (support_vector & _HOSTOPENBSD) {
+      if (support_vector & _HOSTOPENBSD)
         Die(epath, "found RWX ELF program segment, but you have OpenBSD in"
                    " your support vector, which totally forbids RWX memory");
-      }
-      if (e->e_machine == EM_AARCH64 && (support_vector & _HOSTXNU)) {
+      if (e->e_machine == EM_AARCH64 && (support_vector & _HOSTXNU))
         Die(epath, "found RWX ELF program segment on an AARCH64 executable"
                    " with XNU support, which completely forbids RWX memory");
-      }
     }
-    if ((p[i].p_flags & PF_X) &&  //
-        p[i].p_vaddr <= e->e_entry &&
-        e->e_entry < p[i].p_vaddr + p[i].p_memsz) {
+    if ((p[i].p_flags & PF_X) &&       //
+        p[i].p_vaddr <= e->e_entry &&  //
+        e->e_entry < p[i].p_vaddr + p[i].p_memsz)
       found_entry = 1;
-    }
   }
-  if (!found_entry) {
+  if (!found_entry)
     Die(epath, "ELF entrypoint not found in PT_LOAD with PF_X");
-  }
 }
 
 static bool IsSymbolWorthyOfSymtab(Elf64_Sym *sym) {
@@ -963,28 +931,23 @@ static bool FindLoaderEmbeddedMachoHeader(struct Loader *ape) {
 
 static struct Input *GetInput(int machine) {
   int i;
-  for (i = 0; i < inputs.n; ++i) {
-    if (inputs.p[i].elf->e_machine == machine) {
+  for (i = 0; i < inputs.n; ++i)
+    if (inputs.p[i].elf->e_machine == machine)
       return inputs.p + i;
-    }
-  }
   return 0;
 }
 
 static struct Loader *GetLoader(int machine, int os) {
   int i;
-  for (i = 0; i < loaders.n; ++i) {
-    if ((loaders.p[i].os & os) && loaders.p[i].machine == machine) {
+  for (i = 0; i < loaders.n; ++i)
+    if ((loaders.p[i].os & os) && loaders.p[i].machine == machine)
       return loaders.p + i;
-    }
-  }
   return 0;
 }
 
 static void AddLoader(const char *path) {
-  if (loaders.n == ARRAYLEN(loaders.p)) {
+  if (loaders.n == ARRAYLEN(loaders.p))
     Die(prog, "too many loaders");
-  }
   struct Loader *loader = &loaders.p[loaders.n++];
   loader->path = path;
   loader->kernel = loader_kernel;
@@ -1056,15 +1019,12 @@ static void GetOpts(int argc, char *argv[]) {
         ShowUsage(1, 2);
     }
   }
-  if (!outpath) {
+  if (!outpath)
     Die(prog, "need output path");
-  }
-  if (optind == argc) {
+  if (optind == argc)
     Die(prog, "missing input argument");
-  }
-  if (!got_support_vector) {
+  if (!got_support_vector)
     support_vector = -1;
-  }
 }
 
 static void OpenLoader(struct Loader *ldr) {
@@ -1087,9 +1047,8 @@ static void OpenLoader(struct Loader *ldr) {
     ValidateElfImage(ldr->map, ldr->size, ldr->path, true);
     ldr->os = _HOSTLINUX | _HOSTFREEBSD | _HOSTNETBSD | _HOSTOPENBSD;
     ldr->machine = elf->e_machine;
-    if (ldr->machine == EM_NEXGEN32E && FindLoaderEmbeddedMachoHeader(ldr)) {
+    if (ldr->machine == EM_NEXGEN32E && FindLoaderEmbeddedMachoHeader(ldr))
       ldr->os |= _HOSTXNU;
-    }
   } else if (READ32LE(ldr->map) == 0xFEEDFACE + 1) {
     macho = (struct MachoHeader *)ldr->map;
     if (macho->arch == MAC_CPU_NEXGEN32E) {
@@ -1239,14 +1198,12 @@ static bool IsPhdrAllocated(struct Input *in, Elf64_Phdr *phdr) {
   if (1)
     return true;
   for (i = 0; i < in->elf->e_shnum; ++i) {
-    if (!(shdr = GetElfSectionHeaderAddress(in->elf, in->size, i))) {
+    if (!(shdr = GetElfSectionHeaderAddress(in->elf, in->size, i)))
       Die(in->path, "elf section header overflow");
-    }
     if ((shdr->sh_flags & SHF_ALLOC) &&
         MAX(shdr->sh_addr, phdr->p_vaddr) <
-            MIN(shdr->sh_addr + shdr->sh_size, phdr->p_vaddr + phdr->p_memsz)) {
+            MIN(shdr->sh_addr + shdr->sh_size, phdr->p_vaddr + phdr->p_memsz))
       return true;
-    }
   }
   return false;
 }
@@ -1262,11 +1219,9 @@ static struct Elf64_Sym *GetElfSymbol(struct Input *in, const char *name) {
   st = GetElfSectionAddress(in->elf, in->size, sh);
   if (!st || !ss)
     Die(in->path, "missing elf symbol table");
-  for (i = sh->sh_info; i < n; ++i) {
-    if (st[i].st_name && !strcmp(ss + st[i].st_name, name)) {
+  for (i = sh->sh_info; i < n; ++i)
+    if (st[i].st_name && !strcmp(ss + st[i].st_name, name))
       return st + i;
-    }
-  }
   return 0;
 }
 
@@ -1299,10 +1254,9 @@ static char *DefineMachoEntrypoint(char *p, struct Input *in) {
   struct Elf64_Sym *start;
   struct MachoLoadThread64 *load;
   if (!(start = GetElfSymbol(in, "_apple")) &&
-      !(start = GetElfSymbol(in, "_start"))) {
+      !(start = GetElfSymbol(in, "_start")))
     Die(in->path, "couldn't find _apple() or _start() function in elf "
                   "executable which can serve as the macho entrypoint");
-  }
   load = (struct MachoLoadThread64 *)p;
   ++macholoadcount;
   load->thread.command = MAC_LC_UNIXTHREAD;
@@ -1326,13 +1280,11 @@ static char *GenerateMachoSegment(char *p, struct Input *in, Elf64_Phdr *phdr) {
   load->filesz = phdr->p_filesz;
   load->maxprot = PROT_EXEC | PROT_READ | PROT_WRITE;
   load->initprot = PhdrFlagsToProt(phdr->p_flags);
-  if (load->initprot & PROT_EXEC) {
+  if (load->initprot & PROT_EXEC)
     load->initprot |= PROT_READ;  // xnu wants it
-  }
   AddOffsetReloc(in, &load->offset);
-  if (!in->first_macho_load) {
+  if (!in->first_macho_load)
     in->first_macho_load = load;
-  }
   return p + sizeof(*load);
 }
 
@@ -1343,9 +1295,8 @@ static char *GenerateMachoLoads(char *p, struct Input *in) {
   for (i = 0; i < in->elf->e_phnum; ++i) {
     phdr = GetElfProgramHeaderAddress(in->elf, in->size, i);
     if (phdr->p_type == PT_LOAD) {
-      if (!IsPhdrAllocated(in, phdr)) {
+      if (!IsPhdrAllocated(in, phdr))
         continue;
-      }
       p = GenerateMachoSegment(p, in, phdr);
     }
   }
@@ -1381,10 +1332,9 @@ static void ValidatePortableExecutable(struct Input *in) {
   unassert(in->elf->e_machine == EM_NEXGEN32E);
   Elf64_Sym *ape_pe;
   if (!(ape_pe = GetElfSymbol(in, "ape_pe"))) {
-    if (support_vector & _HOSTWINDOWS) {
+    if (support_vector & _HOSTWINDOWS)
       Die(in->path, "elf image needs to define `ape_pe` when windows is "
                     "in the support vector");
-    }
     return;
   }
   int off;
@@ -1428,12 +1378,10 @@ static char *GenerateElfNotes(char *p) {
   save = p = ALIGN(p, 4);
   noteoff = p - prologue;
   p = GenerateElfNote(p, "APE", 1, APE_VERSION_NOTE);
-  if (support_vector & _HOSTOPENBSD) {
+  if (support_vector & _HOSTOPENBSD)
     p = GenerateElfNote(p, "OpenBSD", 1, 0);
-  }
-  if (support_vector & _HOSTNETBSD) {
+  if (support_vector & _HOSTNETBSD)
     p = GenerateElfNote(p, "NetBSD", 1, 901000000);
-  }
   notesize = p - save;
   return p;
 }
@@ -1478,9 +1426,8 @@ static char *SecondPass(char *p, struct Input *in) {
   // plan embedded mach-o executable
   if (strategy == kApe &&             //
       (support_vector & _HOSTXNU) &&  //
-      in->elf->e_machine == EM_NEXGEN32E) {
+      in->elf->e_machine == EM_NEXGEN32E)
     p = GenerateMacho(p, in);
-  }
 
   return p;
 }
@@ -1699,7 +1646,7 @@ static char *FinishGeneratingDosHeader(char *p) {
   // ever released, which is "#'\"\n". programs wanting a simple way for
   // scanning over the actually portable executable mz stub can use that
   char *q = ape_heredoc;
-  q = stpcpy(q, "justine");
+  q = stpcpy(q, "justin");
   uint8_t digest[32];
   Hacl_Hash_Blake2b_digest(hasher, digest);
   uint64_t w = READ64LE(digest);
@@ -1727,9 +1674,8 @@ static char *CopyMasterBootRecord(char *p) {
     shdr = GetElfSectionHeaderAddress(in->elf, in->size, stub->st_shndx);
     if (!shdr || ckd_sub(&off, stub->st_value, shdr->sh_addr) ||
         ckd_add(&off, off, shdr->sh_offset) || off >= in->size ||
-        off + (512 - 64) > in->size) {
+        off + (512 - 64) > in->size)
       Die(in->path, "corrupt symbol: stub");
-    }
     p = mempcpy(p, in->map + off, 512 - 64);
   }
   return p;
@@ -1784,10 +1730,9 @@ static unsigned char *GetZipEndOfCentralDirectory(struct Input *in) {
   unsigned char *stop = MAX(eocd - 65536, img);
   for (; eocd >= stop; --eocd) {
     if (READ32LE(eocd) == kZipCdirHdrMagic) {
-      if (IsZipEocd32(img, in->size, eocd - img) != kZipOk) {
+      if (IsZipEocd32(img, in->size, eocd - img) != kZipOk)
         Die(in->path, "found corrupted ZIP EOCD header at the end of an "
                       "ELF file with a .zip section");
-      }
       return eocd;
     }
   }
@@ -1803,40 +1748,30 @@ static void IndexZipAssetsFromElf(struct Input *in) {
   unsigned char *cdir = img + ZIP_CDIR_OFFSET(eocd);
   unsigned char *cfile = cdir;
   unsigned char *stop = cdir + ZIP_CDIR_SIZE(eocd);
-  if (stop > eof) {
+  if (stop > eof)
     Die(in->path, "zip central directory size overlaps image eof");
-  }
   for (; cfile < stop; cfile += ZIP_CFILE_HDRSIZE(cfile)) {
     if (cfile + kZipCfileHdrMinSize > eof ||  //
-        cfile + ZIP_CFILE_HDRSIZE(cfile) > eof) {
+        cfile + ZIP_CFILE_HDRSIZE(cfile) > eof)
       Die(in->path, "zip central directory entry overlaps image eof");
-    }
-    if (READ32LE(cfile) != kZipCfileHdrMagic) {
+    if (READ32LE(cfile) != kZipCfileHdrMagic)
       Die(in->path, "zip central directory entry magic corrupted");
-    }
-    if (ZIP_CFILE_OFFSET(cfile) == 0xFFFFFFFF) {
+    if (ZIP_CFILE_OFFSET(cfile) == 0xFFFFFFFF)
       Die(in->path, "zip64 file format not supported at link time");
-    }
-    if ((lfile = img + ZIP_CFILE_OFFSET(cfile)) > eof) {
+    if ((lfile = img + ZIP_CFILE_OFFSET(cfile)) > eof)
       Die(in->path, "zip offset to local file points past image eof");
-    }
     if (lfile + kZipLfileHdrMinSize > eof ||  //
-        lfile + ZIP_LFILE_HDRSIZE(lfile) > eof) {
+        lfile + ZIP_LFILE_HDRSIZE(lfile) > eof)
       Die(in->path, "zip local file header overlaps image eof");
-    }
-    if (READ32LE(lfile) != kZipLfileHdrMagic) {
+    if (READ32LE(lfile) != kZipLfileHdrMagic)
       Die(in->path, "zip local file entry magic corrupted");
-    }
     if (ZIP_LFILE_COMPRESSEDSIZE(lfile) == 0xFFFFFFFF ||
-        ZIP_LFILE_UNCOMPRESSEDSIZE(lfile) == 0xFFFFFFFF) {
+        ZIP_LFILE_UNCOMPRESSEDSIZE(lfile) == 0xFFFFFFFF)
       Die(in->path, "zip64 file format not supported at link time");
-    }
-    if (lfile + ZIP_LFILE_SIZE(lfile) > eof) {
+    if (lfile + ZIP_LFILE_SIZE(lfile) > eof)
       Die(in->path, "zip local file content overlaps image eof");
-    }
-    if (!IsZipFileNamed(lfile, ".symtab") && !HasZipAsset(lfile)) {
+    if (!IsZipFileNamed(lfile, ".symtab") && !HasZipAsset(lfile))
       AppendZipAsset(lfile, cfile);
-    }
   }
 }
 
@@ -1844,13 +1779,11 @@ static void CopyZips(Elf64_Off offset) {
   int i;
   for (i = 0; i < inputs.n; ++i) {
     struct Input *in = inputs.p + i;
-    if (IsElfCarryingZipAssets(in)) {
+    if (IsElfCarryingZipAssets(in))
       IndexZipAssetsFromElf(in);
-    }
   }
-  if (!assets.n) {
+  if (!assets.n)
     return;  // nothing to do
-  }
   if (offset + assets.total_local_file_bytes + assets.total_centraldir_bytes +
           kZipCdirHdrMinSize >
       INT_MAX) {
@@ -1920,36 +1853,29 @@ int main(int argc, char *argv[]) {
   }
 
   // open loaders
-  for (i = 0; i < loaders.n; ++i) {
+  for (i = 0; i < loaders.n; ++i)
     OpenLoader(loaders.p + i);
-  }
   for (i = 0; i < loaders.n; ++i) {
     for (j = i + 1; j < loaders.n; ++j) {
       if (loaders.p[i].os == loaders.p[j].os &&
           loaders.p[i].machine == loaders.p[j].machine) {
-        if (!loaders.p[i].kernel && !loaders.p[j].kernel) {
+        if (!loaders.p[i].kernel && !loaders.p[j].kernel)
           Die(prog, "multiple ape loaders specified for the same platform");
-        }
         if (loaders.p[i].kernel != NULL && loaders.p[j].kernel != NULL &&
-            strcmp(loaders.p[i].kernel, loaders.p[j].kernel) == 0) {
+            strcmp(loaders.p[i].kernel, loaders.p[j].kernel) == 0)
           Die(prog, "multiple ape loaders specified for the same platform "
                     "with matching kernels");
-        }
       }
     }
   }
 
   // open input files
-  for (i = optind; i < argc; ++i) {
+  for (i = optind; i < argc; ++i)
     OpenInput(argv[i]);
-  }
-  for (i = 0; i < inputs.n; ++i) {
-    for (j = i + 1; j < inputs.n; ++j) {
-      if (inputs.p[i].elf->e_machine == inputs.p[j].elf->e_machine) {
+  for (i = 0; i < inputs.n; ++i)
+    for (j = i + 1; j < inputs.n; ++j)
+      if (inputs.p[i].elf->e_machine == inputs.p[j].elf->e_machine)
         Die(prog, "multiple executables passed for the same machine type");
-      }
-    }
-  }
 
   // validate input files
   for (i = 0; i < inputs.n; ++i) {
@@ -1961,9 +1887,8 @@ int main(int argc, char *argv[]) {
   if (!want_stripped) {
     for (i = 0; i < inputs.n; ++i) {
       struct Input *in = inputs.p + i;
-      if (GetElfSymbol(in, "__zipos_get")) {
+      if (GetElfSymbol(in, "__zipos_get"))
         LoadSymbols(in->elf, in->size, in->path);
-      }
     }
   }
 
@@ -1971,9 +1896,8 @@ int main(int argc, char *argv[]) {
   p = prologue;
   if (strategy == kElf) {
     p = GenerateElf(p, inputs.p);
-    if (support_vector & _HOSTMETAL) {
+    if (support_vector & _HOSTMETAL)
       p = CopyMasterBootRecord(p);
-    }
   } else if (strategy == kMacho) {
     p = GenerateMacho(p, inputs.p);
   } else if (strategy == kPe) {
@@ -1985,9 +1909,8 @@ int main(int argc, char *argv[]) {
     assert(strategy == kApe);
     if (force_bypass_binfmt_misc) {
       p = stpcpy(p, "APEDBG='\n\n");
-      if (support_vector & (_HOSTWINDOWS | _HOSTMETAL)) {
+      if (support_vector & (_HOSTWINDOWS | _HOSTMETAL))
         p = FinishGeneratingDosHeader(p);
-      }
     } else if (support_vector & _HOSTWINDOWS) {
       p = stpcpy(p, "MZqFpD='\n\n");
       p = FinishGeneratingDosHeader(p);
@@ -1999,9 +1922,8 @@ int main(int argc, char *argv[]) {
         p = stpcpy(p, "jartsr=\n");
       }
     }
-    if (support_vector & _HOSTMETAL) {
+    if (support_vector & _HOSTMETAL)
       p = CopyMasterBootRecord(p);
-    }
     p = stpcpy(p, "\n");
     p = stpcpy(p, ape_heredoc);
     p = stpcpy(p, "\n");
@@ -2014,27 +1936,23 @@ int main(int argc, char *argv[]) {
     p = stpcpy(p, "o=$(command -v \"$0\")\n");
 
     // run this program using the systemwide ape loader if it exists
-    if (loaders.n) {
+    if (loaders.n)
       p = stpcpy(p, "[ x\"$1\" != x--assimilate ] && ");
-    }
-    if (!dont_path_lookup_ape_loader) {
+    if (!dont_path_lookup_ape_loader)
       p = stpcpy(p, "type ape >/dev/null 2>&1 && "
                     "exec ape \"$o\" \"$@\"\n");
-    }
 
     // otherwise try to use the ad-hoc self-extracted loader, securely
-    if (loaders.n) {
+    if (loaders.n)
       p = stpcpy(p, "t=\"${TMPDIR:-${HOME:-.}}/.ape-" APE_VERSION_STR "\"\n"
                     "[ x\"$1\" != x--assimilate ] && "
                     "[ -x \"$t\" ] && "
                     "exec \"$t\" \"$o\" \"$@\"\n");
-    }
 
     // otherwise this is a fresh install so consider the platform
     p = stpcpy(p, "m=$(uname -m 2>/dev/null) || m=x86_64\n");
-    if (support_vector & _HOSTXNU) {
+    if (support_vector & _HOSTXNU)
       p = stpcpy(p, "if [ ! -d /Applications ]; then\n");
-    }
 
     // generate shell script for elf operating systems
     //
@@ -2128,9 +2046,8 @@ int main(int argc, char *argv[]) {
         struct Input *in = inputs.p + i;
         if (in->elf->e_machine != EM_NEXGEN32E)
           continue;
-        if (GetLoader(in->elf->e_machine, _HOSTXNU)) {
+        if (GetLoader(in->elf->e_machine, _HOSTXNU))
           p = stpcpy(p, "if [ x\"$1\" = x--assimilate ]; then\n");
-        }
         p = GenerateScriptIfMachine(p, in);
         p = stpcpy(p, "dd if=\"$o\" of=\"$o\" bs=1");
         p = stpcpy(p, " skip=");
@@ -2212,9 +2129,8 @@ int main(int argc, char *argv[]) {
         gotsome = true;
       }
 
-      if (!gotsome) {
+      if (!gotsome)
         p = stpcpy(p, "true\n");
-      }
       p = stpcpy(p, "fi\n");  // if [ -d /Applications ]; then
     } else {
       macos_silicon_loader_source_path = 0;
@@ -2289,22 +2205,18 @@ int main(int argc, char *argv[]) {
     p = stpcpy(p, "exit 127\n\n\n\n");
   }
   p = GenerateElfNotes(p);
-  for (i = 0; i < inputs.n; ++i) {
+  for (i = 0; i < inputs.n; ++i)
     p = SecondPass(p, inputs.p + i);
-  }
-  for (i = 0; i < inputs.n; ++i) {
+  for (i = 0; i < inputs.n; ++i)
     p = SecondPass2(p, inputs.p + i);
-  }
   prologue_bytes = p - prologue;
 
   // write the output file
-  if ((outfd = creat(outpath, 0755)) == -1) {
+  if ((outfd = creat(outpath, 0755)) == -1)
     DieSys(outpath);
-  }
   offset = prologue_bytes;
-  for (i = 0; i < inputs.n; ++i) {
+  for (i = 0; i < inputs.n; ++i)
     offset = ThirdPass(offset, inputs.p + i);
-  }
 
   // concatenate ape loader binaries
   for (i = 0; i < loaders.n; ++i) {
@@ -2315,18 +2227,14 @@ int main(int argc, char *argv[]) {
     if (!loader->used)
       continue;
     compressed_data = Gzip(loader->map, loader->size, &compressed_size);
-    if (loader->ddarg_skip1) {
+    if (loader->ddarg_skip1)
       FixupWordAsDecimal(loader->ddarg_skip1, offset);
-    }
-    if (loader->ddarg_size1) {
+    if (loader->ddarg_size1)
       FixupWordAsDecimal(loader->ddarg_size1, compressed_size);
-    }
-    if (loader->ddarg_skip2) {
+    if (loader->ddarg_skip2)
       FixupWordAsDecimal(loader->ddarg_skip2, offset);
-    }
-    if (loader->ddarg_size2) {
+    if (loader->ddarg_size2)
       FixupWordAsDecimal(loader->ddarg_size2, compressed_size);
-    }
     Pwrite(compressed_data, compressed_size, offset);
     offset += compressed_size;
     free(compressed_data);
