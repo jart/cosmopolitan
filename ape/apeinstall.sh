@@ -37,8 +37,8 @@ else
   INSTALL="cp -f"
 fi
 
-echo "Actually Portable Executable (APE) Installer" >&2
-echo "Author:  Justine Tunney <jtunney@gmail.com>"  >&2
+echo "Actually Portable Executable (APE) Install" >&2
+echo "Author:  Justin Tunney <jtunney@gmail.com>" >&2
 
 # special installation process for apple silicon
 if [ x"$(uname -s)" = xDarwin ] && [ x"$(uname -m)" = xarm64 ]; then
@@ -58,7 +58,9 @@ if [ x"$(uname -m)" = xarm64 ] || [ x"$(uname -m)" = xaarch64 ]; then
   MODE=aarch64
   EXT=elf
   BEXT=aarch64
+  ARCH=aarch64
 elif [ x"$(uname -m)" = xx86_64 ]; then
+  ARCH=x86_64
   MODE=
   if [ x"$(uname -s)" = xDarwin ]; then
     EXT=macho
@@ -85,13 +87,14 @@ elif [ -d build/bootstrap ]; then
   mkdir -p o/$MODE/ape || exit
   cp -af build/bootstrap/ape.$BEXT o/$MODE/ape/ape.$EXT || exit
 else
-  echo "no cosmopolitan libc repository here" >&2
-  echo "fetching ape loader from justine.lol" >&2
+  echo "no cosmopolitan libc repository found.." >&2
+  echo "fetching your ape loader from cosmo.zip" >&2
   mkdir -p o/$MODE/ape || exit
+  URL=https://cosmo.zip/pub/ape-$ARCH.$EXT
   if command -v wget >/dev/null 2>&1; then
-    wget -qO o/$MODE/ape/ape.$EXT https://justine.lol/ape.$BEXT || exit
+    wget -qO o/$MODE/ape/ape.$EXT $URL || exit
   else
-    curl -Rso o/$MODE/ape/ape.$EXT https://justine.lol/ape.$BEXT || exit
+    curl -Rso o/$MODE/ape/ape.$EXT $URL || exit
   fi
   chmod +x o/$MODE/ape/ape.$EXT || exit
 fi
