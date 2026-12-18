@@ -1065,22 +1065,21 @@ static bool __fmt_dtoa_fast(double x, int n, char buf[18], int *decpt) {
     buf[len++] = '0' + integrals / divisor;
     integrals %= divisor;
     --kappa;
-    if (!--n || !kappa)
+    if (len == n || !kappa)
       break;
     divisor /= 10;
   }
 
   // generate fractional digits, multiplying the error along with them
   // if we get here then integrals is zero and divisor is one
-  while (n && fractionals > unit) {
+  while (len < n && fractionals > unit) {
     fractionals *= 10;
     unit *= 10;
     buf[len++] = '0' + (fractionals >> shift);
     fractionals &= one - 1;
-    --n;
     --kappa;
   }
-  if (n)
+  if (len != n)
     return false;
 
   // Round using what's left over, in units where 10^kappa is ten_kappa,
