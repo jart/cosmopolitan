@@ -24,7 +24,7 @@
  * Returns pointer to first instance of `c` or nul.
  */
 char16_t *strchrnul16(const char16_t *s, char16_t c) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   __m128i nv = _mm_set1_epi16(c);
   __m128i zv = _mm_setzero_si128();
   __m128i *v = (__m128i *)((intptr_t)s & -16);

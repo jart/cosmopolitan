@@ -42,7 +42,7 @@ int memcmp(const void *a, const void *b, size_t n) {
 
   // perform optimized implementation
   size_t i = 0;
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   for (; n - i >= 16; i += 16) {
     unsigned m;
     if ((m = 0xffff ^ _mm_movemask_epi8(_mm_cmpeq_epi8(

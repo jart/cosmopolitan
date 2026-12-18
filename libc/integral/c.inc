@@ -12,10 +12,6 @@
 #define typeof(x) __typeof(x)
 #endif
 
-#ifdef __chibicc__
-#define __extension__
-#endif
-
 #ifdef __llvm__
 #define __gnu_printf__ __printf__
 #define __gnu_scanf__  __scanf__
@@ -98,15 +94,11 @@ typedef struct {
 } axdx_t;
 #endif
 
-#ifndef __chibicc__
 #define va_list            __builtin_va_list
 #define va_arg(ap, type)   __builtin_va_arg(ap, type)
 #define va_copy(dest, src) __builtin_va_copy(dest, src)
 #define va_end(ap)         __builtin_va_end(ap)
 #define va_start(ap, last) __builtin_va_start(ap, last)
-#else
-#include "libc/integral/lp64arg.inc"
-#endif
 
 #define libcesque   dontthrow dontcallback
 #define memcpyesque libcesque
@@ -372,9 +364,8 @@ typedef struct {
 
 #if __cplusplus + 0 >= 201103L
 #define autotype(x) auto
-#elif ((__has_builtin(__auto_type) || defined(__llvm__) ||     \
-        (__GNUC__ + 0) * 100 + (__GNUC_MINOR__ + 0) >= 409) && \
-       !defined(__chibicc__))
+#elif (__has_builtin(__auto_type) || defined(__llvm__) || \
+       (__GNUC__ + 0) * 100 + (__GNUC_MINOR__ + 0) >= 409)
 #define autotype(x) __auto_type
 #else
 #define autotype(x) typeof(x)
@@ -405,8 +396,7 @@ typedef struct {
 #ifndef dontinstrument
 #if (__has_attribute(__no_instrument_function__) || \
      (__GNUC__ + 0) * 100 + (__GNUC_MINOR__ + 0) >= 204)
-#if ((__GNUC__ + 0) >= 7 && !defined(__chibicc__)) || \
-    __has_attribute(__patchable_function_entry__)
+#if ((__GNUC__ + 0) >= 7) || __has_attribute(__patchable_function_entry__)
 #define dontinstrument                       \
   __attribute__((__no_instrument_function__, \
                  __patchable_function_entry__(0, 0)))
@@ -614,12 +604,8 @@ typedef struct {
           ".equ\t" #alias ", " #sym "\n\t" \
           ".type\t" #alias ",@notype")
 
-#ifndef __chibicc__
 #define __strong_reference(sym, alias) \
   extern __typeof(sym) alias __attribute__((__alias__(#sym)))
-#else
-#define __strong_reference(sym, alias) __weak_reference(sym, alias)
-#endif
 
 #if defined(__GNUC__) || defined(__llvm__)
 #define __funline \
@@ -630,7 +616,7 @@ typedef struct {
 #endif
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__llvm__)) && \
-    !defined(__chibicc__) && defined(__OPTIMIZE__)
+    defined(__OPTIMIZE__)
 #define __target_clones(x) __attribute__((__target_clones__(x ",default")))
 #else
 #define __target_clones(x)

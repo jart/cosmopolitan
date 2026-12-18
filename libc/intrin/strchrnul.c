@@ -31,7 +31,7 @@ static inline const char *strchrnul_pure(const char *s, int c) {
   }
 }
 
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 typedef char xmm_t __attribute__((__vector_size__(16), __aligned__(16)));
 static inline const char *strchrnul_sse(const char *s, unsigned char c) {
   unsigned k;
@@ -95,7 +95,7 @@ static const char *strchrnul_x64(const char *p, uint64_t c) {
  *     NUL terminator if c is not found
  */
 char *strchrnul(const char *s, int c) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   const char *r;
   if (X86_HAVE(SSE)) {
     r = strchrnul_sse(s, c);

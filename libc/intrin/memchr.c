@@ -51,7 +51,7 @@ void *memchr(const void *s, int c, size_t n) {
   }
   i += __builtin_ctz(m);
   return i < n ? p + i : 0;
-#elif defined(__x86_64__) && !defined(__chibicc__)
+#elif defined(__x86_64__)
   __m128i nv = _mm_set1_epi8(c);
   long skew = (intptr_t)p & 15;
   unsigned m = _mm_movemask_epi8(

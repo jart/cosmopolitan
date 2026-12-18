@@ -41,7 +41,7 @@ void *rawmemchr(const void *s, int c) {
   s = (const char *)v;
   s += __builtin_ctz(m);
   return (void *)s;
-#elif defined(__x86_64__) && !defined(__chibicc__)
+#elif defined(__x86_64__)
   __m128i nv = _mm_set1_epi8(c);
   __m128i *v = (__m128i *)((intptr_t)s & -16);
   int skew = (intptr_t)s & 15;

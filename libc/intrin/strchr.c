@@ -31,7 +31,7 @@ static inline const char *strchr_pure(const char *s, int c) {
   }
 }
 
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 typedef char xmm_t __attribute__((__vector_size__(16), __aligned__(16)));
 static const char *strchr_sse(const char *s, unsigned char c) {
   unsigned k;
@@ -98,7 +98,7 @@ static inline const char *strchr_x64(const char *p, uint64_t c) {
  * @vforksafe
  */
 char *strchr(const char *s, int c) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   const char *r;
   if (X86_HAVE(SSE)) {
     r = strchr_sse(s, c);

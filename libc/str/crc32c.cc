@@ -66,7 +66,7 @@ uint32_t crc32c(uint32_t init, const void *data, size_t size) {
     long hwcap = getauxval(AT_HWCAP);
     crc32.have = !!(hwcap & HWCAP_CRC32);
     crc32.pmul = !!(hwcap & HWCAP_PMULL);
-#elif defined(__x86_64__) && !defined(__chibicc__)
+#elif defined(__x86_64__)
     crc32.have = X86_HAVE(SSE4_2);
     crc32.pmul = X86_HAVE(PCLMUL);
 #endif
@@ -120,7 +120,7 @@ uint32_t crc32c(uint32_t init, const void *data, size_t size) {
     h = __crc32cb(h, *p);
   return ~h;
 
-#elif defined(__x86_64__) && !defined(__chibicc__)
+#elif defined(__x86_64__)
   if (crc32.pmul) {
     while (n >= 256 * 4 + 8) {
       uint32_t a = h;

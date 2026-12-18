@@ -30,7 +30,7 @@
  * @asyncsignalsafe
  */
 char16_t *memchr16(const char16_t *p, char16_t c, size_t n) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 #if defined(__AVX2__)
   if (n >= 16) {
     __m256i vc = _mm256_set1_epi16(c);

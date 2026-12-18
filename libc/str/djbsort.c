@@ -28,7 +28,7 @@ void djbsort_avx2(int32_t *, long);
  */
 void djbsort(int32_t *a, size_t n) {
   if (n > 1) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
     if (X86_HAVE(AVX2)) {
       djbsort_avx2(a, n);
     } else {

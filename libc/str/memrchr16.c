@@ -34,7 +34,7 @@ static inline const char16_t *memrchr16_pure(const char16_t *s, char16_t c,
   return 0;
 }
 
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 static inline const char16_t *memrchr16_sse(const char16_t *s, char16_t c,
                                             size_t n) {
   size_t i;
@@ -67,7 +67,7 @@ static inline const char16_t *memrchr16_sse(const char16_t *s, char16_t c,
  * @asyncsignalsafe
  */
 void *memrchr16(const void *s, int c, size_t n) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   const void *r;
   if (!IsTiny() && X86_HAVE(SSE)) {
     r = memrchr16_sse(s, c, n);

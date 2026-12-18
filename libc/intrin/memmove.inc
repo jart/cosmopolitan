@@ -82,7 +82,7 @@ static void *__memmove(void *dst, const void *src, size_t n) {
     default:
       if (d == s)
         return d;
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
       if (n < kHalfCache3 || !kHalfCache3) {
         if (d > s) {
           do {

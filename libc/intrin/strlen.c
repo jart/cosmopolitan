@@ -34,7 +34,7 @@ static size_t __strlen(const char *s) {
   const char *e = (const char *)v;
   e += __builtin_ctz(m);
   return e - s;
-#elif defined(__x86_64__) && !defined(__chibicc__)
+#elif defined(__x86_64__)
   __m128i zv = _mm_setzero_si128();
   __m128i *v = (__m128i *)((intptr_t)s & -16);
   int skew = (intptr_t)s & 15;

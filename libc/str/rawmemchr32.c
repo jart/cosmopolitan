@@ -24,7 +24,7 @@
  * Returns pointer to first instance of character in range.
  */
 char32_t *rawmemchr32(const char32_t *s, char32_t c) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   __m128i nv = _mm_set1_epi32(c);
   __m128i *v = (__m128i *)((intptr_t)s & -16);
   int skew = (intptr_t)s & 15;

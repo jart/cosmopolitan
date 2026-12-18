@@ -118,8 +118,7 @@
 
 COSMOPOLITAN_C_START_
 
-#if defined(__GNUC__) && __GNUC__ >= 6 && !defined(__chibicc__) && \
-    defined(__x86_64__)
+#if defined(__GNUC__) && __GNUC__ >= 6 && defined(__x86_64__)
 #define EFIAPI __attribute__((__ms_abi__))
 #else
 #define EFIAPI /* TODO(jart): fix me */

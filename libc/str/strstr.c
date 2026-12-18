@@ -24,7 +24,7 @@
 #include "third_party/aarch64/arm_neon.internal.h"
 #include "third_party/intel/immintrin.internal.h"
 
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 #pragma GCC push_options
 #pragma GCC target("avx2")
 static bool strstr_avx2(const unsigned char **h, const unsigned char *n,
@@ -137,7 +137,7 @@ char *strstr(const char *haystack, const char *needle) {
   size_t j = 0;
   for (;;) {
     // simd accelerate search of first two chars in needle
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
     if (!j && ((intptr_t)h & 4095) <= 4096 - 33) {
       if (X86_HAVE(AVX2) && !IsModeDbg()) {
         if (strstr_avx2(&h, n, l, &j))

@@ -56,7 +56,7 @@ bool32 isutf8(const void *data, size_t size) {
   p = data;
   e = p + size;
   while (p < e) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
     typedef char xmm_t __attribute__((__vector_size__(16), __aligned__(16)));
     if (!((intptr_t)p & 15)) {
       for (;;) {

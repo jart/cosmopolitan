@@ -47,7 +47,7 @@ char *strcasechr(const char *s, int c) {
   s = (const char *)v;
   s += __builtin_ctz(m);
   return (void *)(*s || (!*s && !c) ? s : 0);
-#elif defined(__x86_64__) && !defined(__chibicc__)
+#elif defined(__x86_64__)
   __m128i nz = _mm_setzero_si128();
   __m128i nvl = _mm_set1_epi8(kToLower[c & 255]);
   __m128i nvu = _mm_set1_epi8(kToUpper[c & 255]);

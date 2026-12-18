@@ -30,7 +30,7 @@
  * @asyncsignalsafe
  */
 size_t strnlen(const char *s, size_t n) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   if (!n)
     return 0;
   long skew = (intptr_t)s & 15;

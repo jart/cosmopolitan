@@ -30,7 +30,7 @@
  * @asyncsignalsafe
  */
 wchar_t *wmemchr(const wchar_t *p, wchar_t c, size_t n) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 #if defined(__AVX2__)
   if (n >= 8) {
     __m256i vc = _mm256_set1_epi32(c);

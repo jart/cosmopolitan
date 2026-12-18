@@ -34,7 +34,7 @@ typedef char xmm_t __attribute__((__vector_size__(16), __aligned__(16)));
  */
 char *strcpy(char *d, const char *s) {
   size_t i = 0;
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   for (; (uintptr_t)(s + i) & 15; ++i) {
     if (!(d[i] = s[i])) {
       return d;

@@ -23,7 +23,6 @@
 #include "libc/str/str.h"
 #ifndef __aarch64__
 
-#ifndef __chibicc__
 typedef char xmm_t __attribute__((__vector_size__(16), __aligned__(1)));
 typedef long long xmm_a __attribute__((__vector_size__(16), __aligned__(16)));
 static void *memset_sse(char *p, char c, size_t n) {
@@ -42,9 +41,8 @@ static void *memset_sse(char *p, char c, size_t n) {
   }
   return p;
 }
-#endif
 
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 _Microarchitecture("avx") static void *memset_avx(char *p, char c, size_t n) {
   xmm_t v = {c, c, c, c, c, c, c, c, c, c, c, c, c, c, c, c};
   if (n <= 32) {
@@ -153,7 +151,7 @@ void *memset(void *p, int c, size_t n) {
       } while (n);
     }
     return b;
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   } else if (IsTiny()) {
     asm("rep stosb" : "+D"(b), "+c"(n), "=m"(*(char(*)[n])b) : "a"(c));
     return p;

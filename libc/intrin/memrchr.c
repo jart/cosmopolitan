@@ -35,7 +35,7 @@ static inline const unsigned char *memrchr_pure(const unsigned char *s,
   return 0;
 }
 
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
 static const unsigned char *memrchr_sse(const unsigned char *s, unsigned char c,
                                         size_t n) {
   size_t i;
@@ -68,7 +68,7 @@ static const unsigned char *memrchr_sse(const unsigned char *s, unsigned char c,
  * @asyncsignalsafe
  */
 void *memrchr(const void *s, int c, size_t n) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   return (void *)memrchr_sse(s, c, n);
 #else
   return (void *)memrchr_pure(s, c, n);

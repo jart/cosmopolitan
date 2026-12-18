@@ -24,7 +24,7 @@
  * Returns pointer to first instance of `c` or nul.
  */
 wchar_t *wcschrnul(const wchar_t *s, wchar_t c) {
-#if defined(__x86_64__) && !defined(__chibicc__)
+#if defined(__x86_64__)
   __m128i nv = _mm_set1_epi32(c);
   __m128i zv = _mm_setzero_si128();
   __m128i *v = (__m128i *)((intptr_t)s & -16);

@@ -52,7 +52,7 @@ double trunc(double x)
 	asm("fidbra\t%0,5,%1,4" : "=f"(x) : "f"(x));
 	return x;
 
-#elif defined(__x86_64__) && defined(__SSE4_1__) && !defined(__llvm__) && !defined(__chibicc__)
+#elif defined(__x86_64__) && defined(__SSE4_1__) && !defined(__llvm__)
 
 	asm("roundsd\t%2,%1,%0"
 	    : "=x"(x)
