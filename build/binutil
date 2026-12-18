@@ -27,14 +27,14 @@ if [ -z "$ARCH" ]; then
   fi
 fi
 
-if [ -x .cosmocc/5.0.0/bin/$ARCH-linux-cosmo-$CMD ]; then
-  CMD=.cosmocc/5.0.0/bin/$ARCH-linux-cosmo-$CMD
-elif [ -x .cosmocc/5.0.0/bin/$ARCH-linux-musl-$CMD ]; then
-  CMD=.cosmocc/5.0.0/bin/$ARCH-linux-musl-$CMD
-elif [ -x "$COSMO/.cosmocc/5.0.0/bin/$ARCH-linux-cosmo-$CMD" ]; then
-  CMD="$COSMO/.cosmocc/5.0.0/bin/$ARCH-linux-cosmo-$CMD"
-elif [ -x "$COSMO/.cosmocc/5.0.0/bin/$ARCH-linux-musl-$CMD" ]; then
-  CMD="$COSMO/.cosmocc/5.0.0/bin/$ARCH-linux-musl-$CMD"
+if [ -x .cosmocc/5.1.0/bin/$ARCH-linux-cosmo-$CMD ]; then
+  CMD=.cosmocc/5.1.0/bin/$ARCH-linux-cosmo-$CMD
+elif [ -x .cosmocc/5.1.0/bin/$ARCH-linux-musl-$CMD ]; then
+  CMD=.cosmocc/5.1.0/bin/$ARCH-linux-musl-$CMD
+elif [ -x "$COSMO/.cosmocc/5.1.0/bin/$ARCH-linux-cosmo-$CMD" ]; then
+  CMD="$COSMO/.cosmocc/5.1.0/bin/$ARCH-linux-cosmo-$CMD"
+elif [ -x "$COSMO/.cosmocc/5.1.0/bin/$ARCH-linux-musl-$CMD" ]; then
+  CMD="$COSMO/.cosmocc/5.1.0/bin/$ARCH-linux-musl-$CMD"
 else
   echo "error: toolchain not found (try running 'cosmocc --update' or 'make' in the cosmo monorepo)" >&2
   exit 1
