@@ -158,7 +158,7 @@ static void *Worker(void *arg) {
           }
           client->buf[dwBytes] = 0;
           if (!startswith(client->buf, "HTTP/1.1 200")) {
-            fprintf(stderr, "request failed: %d bytes %`'s\n", dwBytes,
+            fprintf(stderr, "request failed: %d bytes %`s\n", dwBytes,
                     client->buf);
             exit(1);
           }

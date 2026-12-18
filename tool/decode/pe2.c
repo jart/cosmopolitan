@@ -118,7 +118,7 @@ static void showmzheader(void) {
             "\te_lfanew: portable executable header rva",
             NULL);
   printf("\n");
-  show(".ascii", format(b1, "%`'.*s", 2, (const char *)&mz->e_magic),
+  show(".ascii", format(b1, "%`.*s", 2, (const char *)&mz->e_magic),
        "mz->e_magic");
   showshorthex(mz->e_cblp);
   showshorthex(mz->e_cp);
@@ -242,7 +242,7 @@ static void ShowIlt(uint32_t rva) {
       printf("/\t.short\t%d\t\t\t# @%#lx\n", READ16LE(hint),
              (intptr_t)hint - (intptr_t)mz);
       char *name = GetRva(*ilt + 2);
-      printf("/\t.asciz\t%`'s\n", name);
+      printf("/\t.asciz\t%`s\n", name);
       printf("/\t.align\t2\n");
     }
   } while (*ilt++);
@@ -332,7 +332,7 @@ static void showpeheader(struct NtImageNtHeaders *pe) {
   showtitle(basename(gc(strdup(path))), "windows", "pe header", NULL, NULL);
   printf("\n");
   showorg(mz->e_lfanew);
-  show(".ascii", format(b1, "%`'.*s", 4, (const char *)&pe->Signature),
+  show(".ascii", format(b1, "%`.*s", 4, (const char *)&pe->Signature),
        "pe->Signature");
   show(".short",
        firstnonnull(

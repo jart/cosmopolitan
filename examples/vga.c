@@ -56,7 +56,7 @@ int main(int argc, char *argv[]) {
   // read/print loop so machine doesn't reset on metal
   for (;;) {
     if ((res = readansi(0, buf, 16)) > 0) {
-      printf("got \e[97m%`'.*s\e[0m\r\n", res, buf);
+      printf("got \e[97m%`.*s\e[0m\r\n", res, buf);
     }
   }
 }

@@ -79,8 +79,8 @@ static void showmachoheader(void) {
 }
 
 static void showmachosection(struct MachoSection *section) {
-  show(".ascin", format(b1, "%`'s,16", section->name), "section->name");
-  show(".ascin", format(b1, "%`'s,16", section->commandname),
+  show(".ascin", format(b1, "%`s,16", section->name), "section->name");
+  show(".ascin", format(b1, "%`s,16", section->commandname),
        "section->commandname");
   showint64hex(section->vaddr);
   showint64hex(section->memsz);
@@ -104,7 +104,7 @@ static void showmacholoadsegment(unsigned i, struct MachoLoadSegment *loadseg) {
       (intptr_t)macho + machosize) {
     abort();
   }
-  show(".ascin", format(b1, "%`'s,16", loadseg->name), "loadseg->name");
+  show(".ascin", format(b1, "%`s,16", loadseg->name), "loadseg->name");
   showint64hex(loadseg->vaddr);
   showint64hex(loadseg->memsz);
   showint64hex(loadseg->offset);

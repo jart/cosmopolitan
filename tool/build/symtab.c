@@ -70,7 +70,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (!(tab = OpenSymbolTable(argv[optind]))) {
-    fprintf(stderr, "error: %s(%`'s) failed %m\n", "OpenSymbolTable",
+    fprintf(stderr, "error: %s(%`s) failed %m\n", "OpenSymbolTable",
             argv[optind]);
     return 3;
   }
@@ -79,17 +79,17 @@ int main(int argc, char *argv[]) {
   tab->name_base = 0;
 
   if ((fd = open(outpath, O_WRONLY | O_CREAT | O_TRUNC, 0644)) == -1) {
-    fprintf(stderr, "error: %s(%`'s) failed %m\n", "open", outpath);
+    fprintf(stderr, "error: %s(%`s) failed %m\n", "open", outpath);
     return 4;
   }
 
   if (write(fd, (const char *)tab, tab->size) != tab->size) {
-    fprintf(stderr, "error: %s(%`'s) failed %m\n", "write", outpath);
+    fprintf(stderr, "error: %s(%`s) failed %m\n", "write", outpath);
     return 5;
   }
 
   if (close(fd) == -1) {
-    fprintf(stderr, "error: %s(%`'s) failed %m\n", "close", outpath);
+    fprintf(stderr, "error: %s(%`s) failed %m\n", "close", outpath);
     return 6;
   }
 

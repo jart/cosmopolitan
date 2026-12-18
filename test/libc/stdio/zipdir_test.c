@@ -209,9 +209,9 @@ TEST(__zipos_normpath, vectors) {
       if (++fails < 8) {
         fprintf(stderr,
                 "\n%s: zipos path normalization test failed\n"
-                "\tinput = %`'s\n"
-                "\t want = %`'s\n"
-                "\t  got = %`'s\n"
+                "\tinput = %`s\n"
+                "\t want = %`s\n"
+                "\t  got = %`s\n"
                 "\t    i = %d\n",
                 program_invocation_name, V[i][0], V[i][1], tmp, i);
       }
@@ -228,9 +228,9 @@ TEST(__zipos_normpath, vectors) {
         if (++fails < 8) {
           fprintf(stderr,
                   "\n%s: zipos path normalization breaks w/ overlapping args\n"
-                  "\tinput = %`'s\n"
-                  "\t want = %`'s\n"
-                  "\t  got = %`'s\n"
+                  "\tinput = %`s\n"
+                  "\t want = %`s\n"
+                  "\t  got = %`s\n"
                   "\t    i = %d\n",
                   program_invocation_name, V[i][0], V[i][1], tmp, i);
         }

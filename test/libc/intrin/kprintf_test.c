@@ -437,5 +437,5 @@ BENCH(printf, bench) {
       ksnprintf(b, 128, "%#.*hhs\n", 8, "\001\002\003\004\005\006\007\008"));
   EZBENCH2(
       "snprintf bin", donothing,
-      snprintf(b, 128, "%`'.*hhs\n", 8, "\001\002\003\004\005\006\007\008"));
+      snprintf(b, 128, "%`.*hhs\n", 8, "\001\002\003\004\005\006\007\008"));
 }

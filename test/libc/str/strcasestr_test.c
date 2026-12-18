@@ -33,6 +33,7 @@
 #include "libc/str/tab.h"
 #include "libc/sysv/consts/map.h"
 #include "libc/sysv/consts/prot.h"
+#include "libc/testlib/benchmark.h"
 #include "libc/testlib/ezbench.h"
 #include "libc/testlib/hyperion.h"
 #include "libc/testlib/testlib.h"
@@ -109,10 +110,10 @@ TEST(strcasestr, safety) {
       if (strcasestr_naive(hay, nee) != strcasestr(hay, nee)) {
         print_char_array(hay, "hay");
         print_char_array(nee, "nee");
-        printf("wut hay  = %`'s\n", hay);
-        printf("wut nee  = %`'s\n", nee);
-        printf("wut res1 = %`'s\n", strcasestr_naive(hay, nee));
-        printf("wut res2 = %`'s\n", strcasestr(hay, nee));
+        printf("wut hay  = %`s\n", hay);
+        printf("wut nee  = %`s\n", nee);
+        printf("wut res1 = %`s\n", strcasestr_naive(hay, nee));
+        printf("wut res2 = %`s\n", strcasestr(hay, nee));
       }
       ASSERT_EQ(strcasestr_naive(hay, nee), strcasestr(hay, nee));
     }
@@ -195,44 +196,48 @@ TEST(strcasestr, test) {
  *     strcasestr tort 32  l:       674c       225ns   m:       715c       238ns
  */
 BENCH(strcasestr, bench) {
-  EZBENCH2("strcasestr naive", donothing,
-           __expropriate(strcasestr_naive(kHyperion, "THE END")));
-  EZBENCH2("strcasestr", donothing,
-           __expropriate(strcasestr(kHyperion, "THE END")));
-  EZBENCH2("strcasestr tort 1", donothing,
-           __expropriate(strcasestr(
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
-               "B")));
-  EZBENCH2("strcasestr tort 2", donothing,
-           __expropriate(strcasestr(
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
-               "ab")));
-  EZBENCH2("strcasestr tort 4", donothing,
-           __expropriate(strcasestr(
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
-               "aaab")));
-  EZBENCH2("strcasestr tort 8", donothing,
-           __expropriate(strcasestr(
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
-               "aaaaaaab")));
-  EZBENCH2("strcasestr tort 16", donothing,
-           __expropriate(strcasestr(
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
-               "aaaaaaaaaaaaaaab")));
-  EZBENCH2("strcasestr tort 32", donothing,
-           __expropriate(strcasestr(
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
-               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")));
+  BENCHMARK(1000, 1, __expropriate(strcasestr_naive(kHyperion, "THE END")));
+  BENCHMARK(1000, 1, __expropriate(strcasestr(kHyperion, "THE END")));
+  BENCHMARK(
+      1000, 1,
+      __expropriate(strcasestr(
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+          "B")));
+  BENCHMARK(
+      1000, 1,
+      __expropriate(strcasestr(
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+          "ab")));
+  BENCHMARK(
+      1000, 1,
+      __expropriate(strcasestr(
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+          "aaab")));
+  BENCHMARK(
+      1000, 1,
+      __expropriate(strcasestr(
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+          "aaaaaaab")));
+  BENCHMARK(
+      1000, 1,
+      __expropriate(strcasestr(
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+          "aaaaaaaaaaaaaaab")));
+  BENCHMARK(
+      1000, 1,
+      __expropriate(strcasestr(
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")));
 }

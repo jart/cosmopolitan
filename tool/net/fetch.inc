@@ -145,7 +145,7 @@ static int LuaFetch(lua_State *L) {
    */
   gc(ParseUrl(urlarg, urlarglen, &url, true));
   gc(url.params.p);
-  DEBUGF("(ftch) client fetching %`'s (host=%`'.*s, port=%.*s, path=%`'.*s)",
+  DEBUGF("(ftch) client fetching %`s (host=%`.*s, port=%.*s, path=%`.*s)",
          urlarg, url.host.n, url.host.p, url.port.n, url.port.p, url.path.n,
          url.path.p);
 
@@ -284,7 +284,7 @@ static int LuaFetch(lua_State *L) {
       ReseedRng(&rngcli, "child");
     }
     sslcliused = true;
-    DEBUGF("(ftch) client handshaking %`'s", host);
+    DEBUGF("(ftch) client handshaking %`s", host);
     if (!evadedragnetsurveillance) {
       mbedtls_ssl_set_hostname(&sslcli, host);
     }
@@ -384,7 +384,7 @@ static int LuaFetch(lua_State *L) {
           goto TransportError;
         }
         if (rc) {
-          DEBUGF("(ftch) content-length is %`'.*s",
+          DEBUGF("(ftch) content-length is %`.*s",
                  FetchHeaderLength(kHttpContentLength),
                  FetchHeaderData(kHttpContentLength));
           hdrsize = rc;
@@ -422,7 +422,7 @@ static int LuaFetch(lua_State *L) {
             rc = ParseContentLength(FetchHeaderData(kHttpContentLength),
                                     FetchHeaderLength(kHttpContentLength));
             if (rc == -1) {
-              WARNF("(ftch) ParseContentLength(%`'.*s) failed",
+              WARNF("(ftch) ParseContentLength(%`.*s) failed",
                     FetchHeaderLength(kHttpContentLength),
                     FetchHeaderData(kHttpContentLength));
               goto TransportError;
@@ -470,7 +470,7 @@ static int LuaFetch(lua_State *L) {
 Finished:
   if (paylen && logbodies)
     LogBody("received", inbuf.p + hdrsize, paylen);
-  VERBOSEF("(ftch) completed %s HTTP%02d %d %s %`'.*s", method, msg.version,
+  VERBOSEF("(ftch) completed %s HTTP%02d %d %s %`.*s", method, msg.version,
            msg.status, urlarg, FetchHeaderLength(kHttpServer),
            FetchHeaderData(kHttpServer));
 
@@ -519,8 +519,8 @@ Finished:
     gc(ParseUrl(FetchHeaderData(kHttpLocation),
                 FetchHeaderLength(kHttpLocation), &url, true));
     free(url.params.p);
-    VERBOSEF("(ftch) client redirecting %`'.*s "
-             "(scheme=%`'.*s, host=%`'.*s, port=%.*s, path=%`'.*s)",
+    VERBOSEF("(ftch) client redirecting %`.*s "
+             "(scheme=%`.*s, host=%`.*s, port=%.*s, path=%`.*s)",
              FetchHeaderLength(kHttpLocation), FetchHeaderData(kHttpLocation),
              url.scheme.n, url.scheme.p, url.host.n, url.host.p, url.port.n,
              url.port.p, url.path.n, url.path.p);

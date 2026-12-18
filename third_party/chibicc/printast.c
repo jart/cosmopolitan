@@ -82,12 +82,12 @@ static void PrintInt(FILE *f, int l, const char *s, long x) {
 
 static void PrintStr(FILE *f, int l, const char *s, const char *t) {
   if (!t || !*t) return;
-  PrintLine(f, l, "%s%`'s", s, t);
+  PrintLine(f, l, "%s%`s", s, t);
 }
 
 static void PrintTokStr(FILE *f, int l, const char *s, Token *t) {
   if (!t) return;
-  PrintLine(f, l, "%s%`'.*s", s, t->len, t->loc);
+  PrintLine(f, l, "%s%`.*s", s, t->len, t->loc);
 }
 
 static void PrintMember(FILE *f, int l, const char *s, Member *m) {

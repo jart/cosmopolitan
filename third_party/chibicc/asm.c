@@ -513,7 +513,7 @@ static void EmitAsmSpecifier(AsmOperand *op, int q, int z) {
         fprintf(output_stream, "%s", kGreg[z][op->reg]);
         break;
       default:
-        error_tok(op->tok, "bad asm qualifier %%%`'c", q);
+        error_tok(op->tok, "bad asm qualifier %%%`c", q);
     }
   }
 }

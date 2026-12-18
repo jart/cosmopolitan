@@ -61,7 +61,7 @@ static void startfile(void) {
 }
 
 static void printelfehdr(void) {
-  show(".ascii", format(b1, "%`'.*s", 4, (const char *)&elf->e_ident[0]),
+  show(".ascii", format(b1, "%`.*s", 4, (const char *)&elf->e_ident[0]),
        "magic");
   show(".byte",
        firstnonnull(findnamebyid(&kElfClassNames[0], elf->e_ident[EI_CLASS]),
@@ -148,7 +148,7 @@ static void printelfsectionheader(int i, char *shstrtab) {
   printf(".Lsh%d:", i);
   show(".long", format(b1, "%d", shdr->sh_name),
        format(b2,
-              "%`'s == GetElfString(elf, st->st_size, shstrtab, shdr->sh_name)",
+              "%`s == GetElfString(elf, st->st_size, shstrtab, shdr->sh_name)",
               GetElfString(elf, st->st_size, shstrtab, shdr->sh_name)));
   show(".long",
        firstnonnull(findnamebyid(kElfSectionTypeNames, shdr->sh_type),
@@ -188,7 +188,7 @@ static void printelfsectionheaders(void) {
       if (!shdr)
         break;
       str = GetElfString(elf, st->st_size, shstrtab, shdr->sh_name);
-      show(".asciz", format(b1, "%`'s", str), NULL);
+      show(".asciz", format(b1, "%`s", str), NULL);
     }
   }
 }
@@ -265,7 +265,7 @@ static void printelfsymbolother(Elf64_Sym *sym) {
 
 static void printelfsymbol(Elf64_Sym *sym, char *strtab, char *shstrtab) {
   show(".long", format(b1, "%d", sym->st_name),
-       format(b2, "%`'s (sym->st_name)",
+       format(b2, "%`s (sym->st_name)",
               GetElfString(elf, st->st_size, strtab, sym->st_name)));
   printelfsymbolinfo(sym);
   printelfsymbolother(sym);
@@ -274,7 +274,7 @@ static void printelfsymbol(Elf64_Sym *sym, char *strtab, char *shstrtab) {
   show(".short", format(b1, "%d", sym->st_shndx),
        format(b2, "%s sym->st_shndx",
               sym->st_shndx < 0xff00
-                  ? format(b1, "%`'s",
+                  ? format(b1, "%`s",
                            shdr ? GetElfString(elf, st->st_size, shstrtab,
                                                shdr->sh_name)
                                 : 0)

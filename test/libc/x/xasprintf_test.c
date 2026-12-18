@@ -18,8 +18,15 @@
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "libc/x/xasprintf.h"
 #include "libc/mem/gc.h"
+#include "libc/stdio/stdio.h"
+#include "libc/testlib/benchmark.h"
 #include "libc/testlib/testlib.h"
+#include "libc/x/xasprintf.h"
 
 TEST(xasprintf, test) {
   EXPECT_STREQ("hi.there", gc(xasprintf("%s.%s", "hi", "there")));
+}
+
+BENCH(xasprintf, bench) {
+  BENCHMARK(100, 1, gc(xasprintf("%s", "hi")));
 }

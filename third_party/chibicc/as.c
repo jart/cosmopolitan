@@ -1618,7 +1618,7 @@ static int SectionFlag(struct As *a, int c) {
     case 'T':
       return SHF_TLS;
     default:
-      Fail(a, "unknown section flag: %`'c", c);
+      Fail(a, "unknown section flag: %`c", c);
   }
 }
 

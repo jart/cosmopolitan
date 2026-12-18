@@ -60,7 +60,7 @@ COSMOPOLITAN_C_START_
     const char *StrB = (B);                                                  \
     if (strcmp(StrA, StrB)) {                                                \
       mbedtls_test_fail(                                                     \
-          xasprintf("!strcmp(%`'s,\n          %`'s)", StrA, StrB), __LINE__, \
+          xasprintf("!strcmp(%`s,\n          %`s)", StrA, StrB), __LINE__, \
           __FILE__);                                                         \
       goto exit;                                                             \
     }                                                                        \

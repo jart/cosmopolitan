@@ -67,21 +67,21 @@ static void InternCertificate(struct Certs *certs, mbedtls_x509_crt *cert,
     InternCertificate(certs, cert->next, cert);
   if (prev) {
     if (mbedtls_x509_crt_check_parent(prev, cert, 1)) {
-      DEBUGF("(ssl) unbundling %`'s from %`'s",
+      DEBUGF("(ssl) unbundling %`s from %`s",
              gc(FormatX509Name(&prev->subject)),
              gc(FormatX509Name(&cert->subject)));
       prev->next = 0;
     } else if ((r = mbedtls_x509_crt_check_signature(prev, cert, 0))) {
-      WARNF("(ssl) invalid signature for %`'s -> %`'s (-0x%04x)",
+      WARNF("(ssl) invalid signature for %`s -> %`s (-0x%04x)",
             gc(FormatX509Name(&prev->subject)),
             gc(FormatX509Name(&cert->subject)), -r);
     }
   }
   if (mbedtls_x509_time_is_past(&cert->valid_to)) {
-    WARNF("(ssl) certificate %`'s is expired",
+    WARNF("(ssl) certificate %`s is expired",
           gc(FormatX509Name(&cert->subject)));
   } else if (mbedtls_x509_time_is_future(&cert->valid_from)) {
-    WARNF("(ssl) certificate %`'s is from the future",
+    WARNF("(ssl) certificate %`s is from the future",
           gc(FormatX509Name(&cert->subject)));
   }
   for (i = 0; i < certs->n; ++i) {
@@ -206,7 +206,7 @@ static bool TlsRouteFind(struct Certs *certs, mbedtls_pk_type_t type,
          CertHasCommonName(certs->p[i].cert, host, size))) {
       CHECK_EQ(0, mbedtls_ssl_set_hs_own_cert(ssl, certs->p[i].cert,
                                               certs->p[i].key));
-      DEBUGF("(ssl) TlsRoute(%s, %`'.*s) %s %`'s", mbedtls_pk_type_name(type),
+      DEBUGF("(ssl) TlsRoute(%s, %`.*s) %s %`s", mbedtls_pk_type_name(type),
              size, host, mbedtls_pk_get_name(&certs->p[i].cert->pk),
              gc(FormatX509Name(&certs->p[i].cert->subject)));
       return true;
@@ -222,7 +222,7 @@ static bool TlsRouteFirst(struct Certs *certs, mbedtls_pk_type_t type,
     if (IsServerCert(certs->p + i, type)) {
       CHECK_EQ(0, mbedtls_ssl_set_hs_own_cert(ssl, certs->p[i].cert,
                                               certs->p[i].key));
-      DEBUGF("(ssl) TlsRoute(%s) %s %`'s", mbedtls_pk_type_name(type),
+      DEBUGF("(ssl) TlsRoute(%s) %s %`s", mbedtls_pk_type_name(type),
              mbedtls_pk_get_name(&certs->p[i].cert->pk),
              gc(FormatX509Name(&certs->p[i].cert->subject)));
       return true;
@@ -243,7 +243,7 @@ int TlsRoute(void *ctx, mbedtls_ssl_context *ssl, const unsigned char *host,
   ok1 = TlsRouteFind(certs, MBEDTLS_PK_ECKEY, ssl, host, size, ip);
   ok2 = TlsRouteFind(certs, MBEDTLS_PK_RSA, ssl, host, size, ip);
   if (!ok1 && !ok2) {
-    WARNF("(ssl) TlsRoute(%`'.*s) not found", size, host);
+    WARNF("(ssl) TlsRoute(%`.*s) not found", size, host);
     ok1 = TlsRouteFirst(certs, MBEDTLS_PK_ECKEY, ssl);
     ok2 = TlsRouteFirst(certs, MBEDTLS_PK_RSA, ssl);
   }

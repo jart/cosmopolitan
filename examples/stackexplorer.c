@@ -51,18 +51,18 @@ int main(int argc, char *argv[]) {
   Append((uintptr_t)__builtin_frame_address(0), "__builtin_frame_address(0)");
   Append((uintptr_t)__oldstack, "__oldstack");
   for (int i = 0;; ++i) {
-    Append((uintptr_t)&argv[i], xasprintf("&argv[%d] = %`'s", i, argv[i]));
+    Append((uintptr_t)&argv[i], xasprintf("&argv[%d] = %`s", i, argv[i]));
     if (!argv[i])
       break;
-    Append((uintptr_t)argv[i], xasprintf("argv[%d] = %`'s", i, argv[i]));
+    Append((uintptr_t)argv[i], xasprintf("argv[%d] = %`s", i, argv[i]));
   }
   for (int i = 0;; ++i) {
     Append((uintptr_t)&environ[i],
-           xasprintf("&environ[%d] = %`'s", i, environ[i]));
+           xasprintf("&environ[%d] = %`s", i, environ[i]));
     if (!environ[i])
       break;
     Append((uintptr_t)environ[i],
-           xasprintf("environ[%d] = %`'s", i, environ[i]));
+           xasprintf("environ[%d] = %`s", i, environ[i]));
   }
   for (int i = 0;; i += 2) {
     Append((uintptr_t)&__auxv[i], xasprintf("&auxv[%d] = %ld", i, __auxv[i]));

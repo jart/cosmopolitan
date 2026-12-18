@@ -417,6 +417,13 @@ TEST(fmt, nulCharacter) {
   ASSERT_EQ(1, b[2]);
 }
 
+TEST(fmt, grouping) {
+  ASSERT_STREQ("-2147483648", gc(xasprintf("%d", INT_MIN)));
+  ASSERT_STREQ("-2'147'483'648", gc(xasprintf("%'d", INT_MIN)));
+  ASSERT_STREQ(" -2'147'483'648", gc(xasprintf("%'15d", INT_MIN)));
+  ASSERT_STREQ("-2'147'483'648 ", gc(xasprintf("%'-15d", INT_MIN)));
+}
+
 TEST(fmt, regress) {
   char buf[512];
   const char *meth = "GET";

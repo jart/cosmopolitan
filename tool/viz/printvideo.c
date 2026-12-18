@@ -764,7 +764,7 @@ static void OnVideo(plm_t *mpeg, plm_frame_t *pf, void *user) {
 
 static void OpenVideo(void) {
   size_t yn, xn;
-  INFOF("%s(%`'s)", "OpenVideo", patharg_);
+  INFOF("%s(%`s)", "OpenVideo", patharg_);
   CHECK_NOTNULL((plm_ = plm_create_with_filename(patharg_)));
   swing_ = 219;
   xn = plm_get_width(plm_);

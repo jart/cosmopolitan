@@ -599,7 +599,7 @@ TEST(snprintf, testFixedWidthStringIsNull_wontOverrunBuffer) {
   EXPECT_STREQ("(nu", buf);
   EXPECT_EQ(3, snprintf(buf, N + 1, "%#.*s", pushpop(N), pushpop(NULL)));
   EXPECT_STREQ("(nu", buf);
-  EXPECT_EQ(3, snprintf(buf, N + 1, "%`'.*s", pushpop(N), pushpop(NULL)));
+  EXPECT_EQ(3, snprintf(buf, N + 1, "%`.*s", pushpop(N), pushpop(NULL)));
   EXPECT_STREQ("NUL", buf);
   EXPECT_EQ(3, snprintf(buf, N + 1, "%`#.*s", pushpop(N), pushpop(NULL)));
   EXPECT_STREQ("NUL", buf);
@@ -612,8 +612,8 @@ TEST(snprintf, twosBaneWithTypePromotion) {
 }
 
 TEST(snprintf, formatStringLiteral) {
-  EXPECT_STREQ("\"hi\\n\"", Format("%`'s", "hi\n"));
-  EXPECT_STREQ("\"\\000\"", Format("%`'.*s", 1, "\0"));
+  EXPECT_STREQ("\"hi\\n\"", Format("%`s", "hi\n"));
+  EXPECT_STREQ("\"\\000\"", Format("%`.*s", 1, "\0"));
 }
 
 TEST(palandprintf, precisionStillRespectsNulTerminatorIfNotEscOrRepr) {
@@ -624,7 +624,7 @@ TEST(palandprintf, precisionStillRespectsNulTerminatorIfNotEscOrRepr) {
 TEST(sprintf, commas) {
   char buf[64];
   sprintf(buf, "%,d", 123456789);
-  ASSERT_STREQ("123,456,789", buf);
+  ASSERT_STREQ("123'456'789", buf);
 }
 
 TEST(vsnprintf, issue785) {
@@ -636,7 +636,7 @@ TEST(vsnprintf, issue785) {
 BENCH(palandprintf, bench) {
   BENCHMARK(1000, 1, Format("hiuhcreohucreo"));
   BENCHMARK(1000, 1, Format("%s", "hiuhcreohucreo"));
-  BENCHMARK(1000, 1, Format("%`'s", "hiuhcreohucre"));
+  BENCHMARK(1000, 1, Format("%`s", "hiuhcreohucre"));
   BENCHMARK(1000, 1, Format("%s", "hi (╯°□°)╯"));
   BENCHMARK(1000, 1, Format("%hs", u"hi (╯°□°)╯"));
   BENCHMARK(1000, 1, Format("%ls", L"hi (╯°□°)╯"));
@@ -647,14 +647,15 @@ BENCH(palandprintf, bench) {
   BENCHMARK(1000, 1, Format("%a", M_PI));
   BENCHMARK(1000, 1, Format("%e", M_PI));
   BENCHMARK(1000, 1, Format("%lo", ULONG_MAX));
+  BENCHMARK(1000, 1, Format("%'d", INT_MIN));
   BENCHMARK(1000, 1, Format("%x", INT_MIN));
   BENCHMARK(1000, 1, Format("%d", INT_MIN));
   BENCHMARK(1000, 1, Format("%,d", INT_MIN));
   BENCHMARK(1000, 1, Format("%ld", (long)INT_MIN));
   BENCHMARK(1000, 1, Format("%lx", LONG_MIN));
   BENCHMARK(1000, 1, Format("%ld", LONG_MIN));
-  /* BENCHMARK( 1000, 1, Format("%jjd", INT128_MIN)); */
-  /* BENCHMARK( 1000, 1, Format("%jjx", INT128_MIN)); */
+  BENCHMARK(1000, 1, Format("%jjd", INT128_MIN));
+  BENCHMARK(1000, 1, Format("%jjx", INT128_MIN));
 #ifdef __x86__
   BENCHMARK(1000, 1, Format("%Lf", M_PI));
   BENCHMARK(1000, 1, Format("%Lg", M_PI));

@@ -387,7 +387,7 @@ void TearDown(void) {
 TEST(strtod, test) {
   int i;
   for (i = 0; i < ARRAYLEN(V); ++i) {
-    EXPECT_EQ(V[i].i, HEX(strtod(V[i].s, 0)), "strtod(%`'s)", V[i].s);
+    EXPECT_EQ(V[i].i, HEX(strtod(V[i].s, 0)), "strtod(%`s)", V[i].s);
   }
 }
 

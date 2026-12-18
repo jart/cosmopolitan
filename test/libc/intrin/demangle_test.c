@@ -31,13 +31,12 @@ static void regenerate_cases(void) {
     const char *input = demangle_cases[i][0];
     const char *want = demangle_cases[i][1];
     if (cosmo_demangle(got, input, sizeof(got)) == -1) {
-      fprintf(f, "\n    // {%`'s,\n    //  %`'s},\n    // got error\n\n", input,
+      fprintf(f, "\n    // {%`s,\n    //  %`s},\n    // got error\n\n", input,
               want);
     } else if (!strcmp(want, got)) {
-      fprintf(f, "    {%`'s, %`'s},\n", input, got);
+      fprintf(f, "    {%`s, %`s},\n", input, got);
     } else {
-      fprintf(f,
-              "\n    // {%`'s,\n    //  %`'s},\n    //  %`'s was returned\n\n",
+      fprintf(f, "\n    // {%`s,\n    //  %`s},\n    //  %`s was returned\n\n",
               input, want, got);
     }
     fflush(f);
@@ -52,15 +51,15 @@ static int test_cases_success(void) {
     const char *want = demangle_cases[i][1];
     if (cosmo_demangle(got, input, sizeof(got)) == -1) {
       fprintf(stderr, "%s:%d: error: demangle failed\n", __FILE__, __LINE__);
-      fprintf(stderr, "\tinput %`'s\n", input);
-      fprintf(stderr, "\t want %`'s\n", want);
+      fprintf(stderr, "\tinput %`s\n", input);
+      fprintf(stderr, "\t want %`s\n", want);
       return 1;
     }
     if (strcmp(want, got)) {
       fprintf(stderr, "%s:%d: error: demangle incorrect\n", __FILE__, __LINE__);
-      fprintf(stderr, "\tinput %`'s\n", input);
-      fprintf(stderr, "\t want %`'s\n", want);
-      fprintf(stderr, "\t  got %`'s\n", got);
+      fprintf(stderr, "\tinput %`s\n", input);
+      fprintf(stderr, "\t want %`s\n", want);
+      fprintf(stderr, "\t  got %`s\n", got);
       return 2;
     }
   }

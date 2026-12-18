@@ -29,9 +29,8 @@ TEST(SUITE(sprintf), testStringLength) {
 }
 
 TEST(SUITE(snprintf), testQuoting) {
-  EXPECT_STREQ("\\\"hi┻\\'━┻", Format("%'s", "\"hi┻'━┻"));
-  EXPECT_STREQ(STRINGIFY("\"hi┻\'━┻"), Format("%`'s", "\"hi┻'━┻"));
-  EXPECT_STREQ(STRINGIFY("\177\"hi┻\'━┻"), Format("%`'s", "\x7f\"hi┻'━┻"));
+  EXPECT_STREQ(STRINGIFY("\"hi┻\'━┻"), Format("%`s", "\"hi┻'━┻"));
+  EXPECT_STREQ(STRINGIFY("\177\"hi┻\'━┻"), Format("%`s", "\x7f\"hi┻'━┻"));
 }
 
 TEST(SUITE(snprintf), testBing_cString_stopsAtNulTerminator) {
@@ -51,17 +50,17 @@ TEST(SUITE(snprintf), testPrecision_usesByteCount) {
 }
 
 TEST(SUITE(snprintf), testReprChar16) {
-  EXPECT_STREQ("u'♥'", Format("%`'hc", u'♥'));
+  EXPECT_STREQ("u'♥'", Format("%`hc", u'♥'));
 }
 
 TEST(SUITE(snprintf), testReprChar32) {
-  EXPECT_STREQ("L'♥'", Format("%`'lc", L'♥'));
+  EXPECT_STREQ("L'♥'", Format("%`lc", L'♥'));
 }
 
 TEST(SUITE(snprintf), testReprUtf8) {
-  EXPECT_STREQ("\"♥\"", Format("%`'s", u8"♥"));
+  EXPECT_STREQ("\"♥\"", Format("%`s", u8"♥"));
 }
 
 TEST(SUITE(snprintf), testReprUtf8Precision_countsBytes) {
-  EXPECT_STREQ("\"♥\"", Format("%`'.*s", 3, u8"♥"));
+  EXPECT_STREQ("\"♥\"", Format("%`.*s", 3, u8"♥"));
 }

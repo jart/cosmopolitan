@@ -674,7 +674,7 @@ static bool IsDirectory(const char *path) {
 
 static void UseCertificate(mbedtls_ssl_config *c, struct Cert *kp,
                            const char *role) {
-  VERBOSEF("(ssl) using %s certificate %`'s for HTTPS %s",
+  VERBOSEF("(ssl) using %s certificate %`s for HTTPS %s",
            mbedtls_pk_get_name(&kp->cert->pk),
            gc(FormatX509Name(&kp->cert->subject)), role);
   CHECK_EQ(0, mbedtls_ssl_conf_own_cert(c, kp->cert, kp->key));
@@ -684,13 +684,13 @@ static void ProgramFile(const char *path,
                         void program(struct Certs *, const char *, size_t)) {
   char *p;
   size_t n;
-  DEBUGF("(srvr) ProgramFile(%`'s)", path);
+  DEBUGF("(srvr) ProgramFile(%`s)", path);
   if ((p = xslurp(path, &n))) {
     program(&certs, p, n);
     mbedtls_platform_zeroize(p, n);
     free(p);
   } else {
-    FATALF("(srvr) error: failed to read file %`'s", path);
+    FATALF("(srvr) error: failed to read file %`s", path);
   }
 }
 
@@ -848,7 +848,7 @@ static inline int GetRemoteAddr(uint32_t *ip, uint16_t *port) {
     if (IsTrustedIp(*ip)) {
       if (ParseForwarded(HeaderData(kHttpXForwardedFor),
                          HeaderLength(kHttpXForwardedFor), ip, port) == -1) {
-        VERBOSEF("could not parse x-forwarded-for %`'.*s len=%ld",
+        VERBOSEF("could not parse x-forwarded-for %`.*s len=%ld",
                  HeaderLength(kHttpXForwardedFor),
                  HeaderData(kHttpXForwardedFor),
                  HeaderLength(kHttpXForwardedFor));
@@ -856,7 +856,7 @@ static inline int GetRemoteAddr(uint32_t *ip, uint16_t *port) {
       }
     } else {
       WARNF(
-          "%hhu.%hhu.%hhu.%hhu isn't authorized to send x-forwarded-for %`'.*s",
+          "%hhu.%hhu.%hhu.%hhu isn't authorized to send x-forwarded-for %`.*s",
           *ip >> 24, *ip >> 16, *ip >> 8, *ip, HeaderLength(kHttpXForwardedFor),
           HeaderData(kHttpXForwardedFor));
     }
@@ -895,7 +895,7 @@ static void ProgramBrand(const char *s) {
   free(brand);
   free(serverheader);
   if (!(p = EncodeHttpHeaderValue(s, -1, 0))) {
-    FATALF("(cfg) error: brand isn't latin1 encodable: %`'s", s);
+    FATALF("(cfg) error: brand isn't latin1 encodable: %`s", s);
   }
   brand = strdup(s);
   serverheader = xasprintf("Server: %s\r\n", p);
@@ -995,7 +995,7 @@ static void ProgramDirectory(const char *path) {
   size_t n;
   struct stat st;
   if (stat(path, &st) == -1 || !S_ISDIR(st.st_mode)) {
-    FATALF("(cfg) error: not a directory: %`'s", path);
+    FATALF("(cfg) error: not a directory: %`s", path);
   }
   s = strdup(path);
   n = strlen(s);
@@ -1015,7 +1015,7 @@ static void ProgramHeader(const char *s) {
       case kHttpContentEncoding:
       case kHttpContentRange:
       case kHttpLocation:
-        FATALF("(cfg) error: can't program header: %`'s", s);
+        FATALF("(cfg) error: can't program header: %`s", s);
       case kHttpServer:
         ProgramBrand(p + 1);
         break;
@@ -1027,7 +1027,7 @@ static void ProgramHeader(const char *s) {
     }
     free(v);
   } else {
-    FATALF("(cfg) error: illegal header: %`'s", s);
+    FATALF("(cfg) error: illegal header: %`s", s);
   }
 }
 
@@ -1036,7 +1036,7 @@ static void ProgramLogPath(const char *s) {
   logpath = strdup(s);
   fd = open(logpath, O_APPEND | O_WRONLY | O_CREAT, 0640);
   if (fd == -1) {
-    WARNF("(srvr) open(%`'s) failed: %m", logpath);
+    WARNF("(srvr) open(%`s) failed: %m", logpath);
     return;
   }
   if (fd != 2) {
@@ -1103,7 +1103,7 @@ static void LuaEvalCode(const char *code) {
 static void LuaEvalFile(const char *path) {
   char *f = gc(xslurp(path, 0));
   if (!f)
-    FATALF("(cfg) error: failed to read file %`'s", path);
+    FATALF("(cfg) error: failed to read file %`s", path);
   LuaEvalCode(f);
 }
 
@@ -1862,7 +1862,7 @@ static void LoadCertificates(void) {
   }
   if (!havecert && (!psks.n || ksk.key)) {
     if ((ksk = GetKeySigningKey()).key) {
-      DEBUGF("(ssl) generating ssl certificates using %`'s",
+      DEBUGF("(ssl) generating ssl certificates using %`s",
              gc(FormatX509Name(&ksk.cert->subject)));
     } else {
       VERBOSEF("(ssl) could not find non-CA SSL certificate key pair with"
@@ -1985,7 +1985,7 @@ static void IndexAssets(void) {
   for (cf = GetZipCdirOffset(zcdir); n--; cf += ZIP_CFILE_HDRSIZE(zmap + cf)) {
     CHECK_EQ(kZipCfileHdrMagic, ZIP_CFILE_MAGIC(zmap + cf));
     if (!IsCompressionMethodSupported(ZIP_CFILE_COMPRESSIONMETHOD(zmap + cf))) {
-      WARNF("(zip) don't understand zip compression method %d used by %`'.*s",
+      WARNF("(zip) don't understand zip compression method %d used by %`.*s",
             ZIP_CFILE_COMPRESSIONMETHOD(zmap + cf),
             ZIP_CFILE_NAMESIZE(zmap + cf), ZIP_CFILE_NAME(zmap + cf));
       continue;
@@ -2046,9 +2046,9 @@ static bool OpenZip(bool force) {
   } else {
     // avoid noise if we setuid to user who can't see executable
     if (errno == EACCES) {
-      VERBOSEF("(zip) stat(%`'s) error: %m", zpath);
+      VERBOSEF("(zip) stat(%`s) error: %m", zpath);
     } else {
-      WARNF("(zip) stat(%`'s) error: %m", zpath);
+      WARNF("(zip) stat(%`s) error: %m", zpath);
     }
   }
   return false;
@@ -2187,7 +2187,7 @@ static bool Verify(void *data, size_t size, uint32_t crc) {
     return true;
   } else {
     LockInc(&shared->c.thiscorruption);
-    WARNF("(zip) corrupt zip file at %`'.*s had crc 0x%08x but expected 0x%08x",
+    WARNF("(zip) corrupt zip file at %`.*s had crc 0x%08x but expected 0x%08x",
           cpm.msg.uri.b - cpm.msg.uri.a, inbuf.p + cpm.msg.uri.a, got, crc);
     return false;
   }
@@ -2421,7 +2421,7 @@ static char *ServeErrorImpl(unsigned code, const char *reason,
 
 static char *ServeErrorWithPath(unsigned code, const char *reason,
                                 const char *path, size_t pathlen) {
-  ERRORF("(srvr) server error: %d %s %`'.*s", code, reason, pathlen, path);
+  ERRORF("(srvr) server error: %d %s %`.*s", code, reason, pathlen, path);
   return ServeErrorImpl(code, reason, NULL);
 }
 
@@ -2438,8 +2438,8 @@ static char *ServeError(unsigned code, const char *reason) {
 static char *ServeFailure(unsigned code, const char *reason) {
   char method[9] = {0};
   WRITE64LE(method, cpm.msg.method);
-  ERRORF("(srvr) failure: %d %s %s HTTP%02d %s %`'.*s %`'.*s %`'.*s %`'.*s",
-         code, reason, DescribeClient(), cpm.msg.version, method,
+  ERRORF("(srvr) failure: %d %s %s HTTP%02d %s %`.*s %`.*s %`.*s %`.*s", code,
+         reason, DescribeClient(), cpm.msg.version, method,
          HeaderLength(kHttpHost), HeaderData(kHttpHost),
          cpm.msg.uri.b - cpm.msg.uri.a, inbuf.p + cpm.msg.uri.a,
          HeaderLength(kHttpReferer), HeaderData(kHttpReferer),
@@ -2656,7 +2656,7 @@ static char *ServeAssetDecompressed(struct Asset *a) {
 
 static inline char *ServeAssetIdentity(struct Asset *a, const char *ct) {
   LockInc(&shared->c.identityresponses);
-  DEBUGF("(srvr) ServeAssetIdentity(%`'s)", ct);
+  DEBUGF("(srvr) ServeAssetIdentity(%`s)", ct);
   return SetStatus(200, "OK");
 }
 
@@ -2689,7 +2689,7 @@ static char *ServeAssetRange(struct Asset *a) {
     return p;
   } else {
     LockInc(&shared->c.badranges);
-    WARNF("(client) bad range %`'.*s", HeaderLength(kHttpRange),
+    WARNF("(client) bad range %`.*s", HeaderLength(kHttpRange),
           HeaderData(kHttpRange));
     p = SetStatus(416, "Range Not Satisfiable");
     p = AppendContentRange(p, -1, -1, cpm.contentlength);
@@ -3143,7 +3143,7 @@ static char *HandleRedirect(struct Redirect *r) {
   struct Asset *a;
   if (!r->code && (a = GetAsset(r->location.s, r->location.n))) {
     LockInc(&shared->c.rewrites);
-    DEBUGF("(rsp) internal redirect to %`'s", r->location.s);
+    DEBUGF("(rsp) internal redirect to %`s", r->location.s);
     if (!HasString(&cpm.loops, r->location.s, r->location.n)) {
       AddString(&cpm.loops, r->location.s, r->location.n);
       return RoutePath(r->location.s, r->location.n);
@@ -3158,7 +3158,7 @@ static char *HandleRedirect(struct Redirect *r) {
     code = r->code;
     if (!code)
       code = 307;
-    DEBUGF("(rsp) %d redirect to %`'s", code, r->location.s);
+    DEBUGF("(rsp) %d redirect to %`s", code, r->location.s);
     return AppendHeader(
         SetStatus(code, GetHttpReason(code)), "Location",
         FreeLater(EncodeHttpHeaderValue(r->location.s, r->location.n, 0)));
@@ -3175,7 +3175,7 @@ static char *HandleFolder(const char *path, size_t pathlen) {
     return p;
   } else {
     LockInc(&shared->c.forbiddens);
-    WARNF("(srvr) directory %`'.*s lacks index page", pathlen, path);
+    WARNF("(srvr) directory %`.*s lacks index page", pathlen, path);
     return ServeErrorWithPath(403, "Forbidden", path, pathlen);
   }
 }
@@ -3197,7 +3197,7 @@ static const char *LuaCheckPath(lua_State *L, int idx, size_t *pathlen) {
   } else {
     path = luaL_checklstring(L, idx, pathlen);
     if (!IsReasonablePath(path, *pathlen)) {
-      WARNF("(srvr) bad path %`'.*s", *pathlen, path);
+      WARNF("(srvr) bad path %`.*s", *pathlen, path);
       luaL_argerror(L, idx, "bad path");
       __builtin_unreachable();
     }
@@ -3213,7 +3213,7 @@ static const char *LuaCheckHost(lua_State *L, int idx, size_t *hostlen) {
   } else {
     host = luaL_checklstring(L, idx, hostlen);
     if (!IsAcceptableHost(host, *hostlen)) {
-      WARNF("(srvr) bad host %`'.*s", *hostlen, host);
+      WARNF("(srvr) bad host %`.*s", *hostlen, host);
       luaL_argerror(L, idx, "bad host");
       __builtin_unreachable();
     }
@@ -3312,7 +3312,7 @@ static int LuaServeRedirect(lua_State *L) {
       luaL_argerror(L, 2, "invalid location");
       __builtin_unreachable();
     }
-    VERBOSEF("(rsp) %d redirect to %`'s", code, location);
+    VERBOSEF("(rsp) %d redirect to %`s", code, location);
     cpm.luaheaderp =
         AppendHeader(SetStatus(code, GetHttpReason(code)), "Location", eval);
     free(eval);
@@ -3470,10 +3470,10 @@ static int LuaLoadAsset(lua_State *L) {
       free(data);
       return 1;
     } else {
-      WARNF("(srvr) could not load asset: %`'.*s", pathlen, path);
+      WARNF("(srvr) could not load asset: %`.*s", pathlen, path);
     }
   } else {
-    WARNF("(srvr) could not find asset: %`'.*s", pathlen, path);
+    WARNF("(srvr) could not find asset: %`.*s", pathlen, path);
   }
   return 0;
 }
@@ -3502,7 +3502,7 @@ static void StoreAsset(const char *path, size_t pathlen, const char *data,
   if (IsOpenbsd() || IsNetbsd() || IsWindows()) {
     FATALF("(cfg) StoreAsset() not available on Windows/NetBSD/OpenBSD yet");
   }
-  INFOF("(srvr) storing asset %`'s", path);
+  INFOF("(srvr) storing asset %`s", path);
   disk = gflags = iattrs = 0;
   if (isutf8(path, pathlen))
     gflags |= kZipGflagUtf8;
@@ -3696,12 +3696,12 @@ static void StoreFile(const char *path) {
     target += 2;
   tlen = strlen(target);
   if (!IsReasonablePath(target, tlen))
-    FATALF("(cfg) error: can't store %`'s: contains '.' or '..' segments",
+    FATALF("(cfg) error: can't store %`s: contains '.' or '..' segments",
            target);
   if (lstat(path, &st) == -1)
-    FATALF("(cfg) error: can't stat %`'s: %m", path);
+    FATALF("(cfg) error: can't stat %`s: %m", path);
   if (!(p = xslurp(path, &plen)))
-    FATALF("(cfg) error: can't read %`'s: %m", path);
+    FATALF("(cfg) error: can't read %`s: %m", path);
   StoreAsset(target, tlen, p, plen, st.st_mode & 0777);
   free(p);
 }
@@ -3714,7 +3714,7 @@ static void StorePath(const char *dirpath) {
     return StoreFile(dirpath);
   }
   if (!(d = opendir(dirpath)))
-    FATALF("(cfg) error: can't open %`'s", dirpath);
+    FATALF("(cfg) error: can't open %`s", dirpath);
   while ((e = readdir(d))) {
     if (strcmp(e->d_name, ".") == 0)
       continue;
@@ -4843,7 +4843,7 @@ static int LuaProgramTokenBucket(lua_State *L) {
     } else if (sendto(blackhole.fd, &testip, 4, 0,
                       (struct sockaddr *)&blackhole.addr,
                       sizeof(blackhole.addr)) == -1) {
-      VERBOSEF("(token) error: sendto(%`'s) failed: %m",
+      VERBOSEF("(token) error: sendto(%`s) failed: %m",
                blackhole.addr.sun_path);
       VERBOSEF("(token) redbean isn't able to protect your kernel from ddos");
       VERBOSEF("(token) please run the blackholed program; see our website!");
@@ -4951,7 +4951,7 @@ static bool LuaRunAsset(const char *path, bool mandatory) {
       lua_State *L = GL;
       effectivepath.p = (void *)path;
       effectivepath.n = pathlen;
-      DEBUGF("(lua) LuaRunAsset(%`'s)", path);
+      DEBUGF("(lua) LuaRunAsset(%`s)", path);
       status = luaL_loadbuffer(
           L, code, codelen,
           FreeLater(xasprintf("@%s%s", a->file ? "" : "/zip", path)));
@@ -5627,7 +5627,7 @@ static char *HandleTransferRefused(void) {
 
 static char *HandleMapFailed(struct Asset *a, int fd) {
   LockInc(&shared->c.mapfails);
-  WARNF("(srvr) mmap(%`'s) error: %m", a->file->path);
+  WARNF("(srvr) mmap(%`s) error: %m", a->file->path);
   close(fd);
   return ServeError(500, "Internal Server Error");
 }
@@ -5639,7 +5639,7 @@ static void LogAcceptError(const char *s) {
 
 static char *HandleOpenFail(struct Asset *a) {
   LockInc(&shared->c.openfails);
-  WARNF("(srvr) open(%`'s) error: %m", a->file->path);
+  WARNF("(srvr) open(%`s) error: %m", a->file->path);
   if (errno == ENFILE) {
     LockInc(&shared->c.enfiles);
     return ServeError(503, "Service Unavailable");
@@ -5943,7 +5943,7 @@ static char *HandleRequest(void) {
   }
   char method[9] = {0};
   WRITE64LE(method, cpm.msg.method);
-  INFOF("(req) received %s HTTP%02d %s %s %`'.*s %`'.*s", DescribeClient(),
+  INFOF("(req) received %s HTTP%02d %s %s %`.*s %`.*s", DescribeClient(),
         cpm.msg.version, method, FreeLater(EncodeUrl(&url, 0)),
         HeaderLength(kHttpReferer), HeaderData(kHttpReferer),
         HeaderLength(kHttpUserAgent), HeaderData(kHttpUserAgent));
@@ -5988,7 +5988,7 @@ static char *RoutePath(const char *path, size_t pathlen) {
   int m;
   long r;
   struct Asset *a;
-  DEBUGF("(srvr) RoutePath(%`'.*s)", pathlen, path);
+  DEBUGF("(srvr) RoutePath(%`.*s)", pathlen, path);
   if ((a = GetAsset(path, pathlen))) {
     // only allow "read other" permissions for security
     // and consistency with handling of "external" files
@@ -6001,7 +6001,7 @@ static char *RoutePath(const char *path, size_t pathlen) {
       }
     } else {
       LockInc(&shared->c.forbiddens);
-      WARNF("(srvr) asset %`'.*s %#o isn't readable", pathlen, path, m);
+      WARNF("(srvr) asset %`.*s %#o isn't readable", pathlen, path, m);
       return ServeErrorWithPath(403, "Forbidden", path, pathlen);
     }
   } else if ((r = FindRedirect(path, pathlen)) != -1) {
@@ -6118,7 +6118,7 @@ static char *ServeAsset(struct Asset *a, const char *path, size_t pathlen) {
       p = ServeAssetRange(a);
     } else if (!a->file) {
       LockInc(&shared->c.identityresponses);
-      DEBUGF("(zip) ServeAssetZipIdentity(%`'s)", ct);
+      DEBUGF("(zip) ServeAssetZipIdentity(%`s)", ct);
       if (Verify(cpm.content, cpm.contentlength,
                  ZIP_LFILE_CRC32(zmap + a->lf))) {
         p = SetStatus(200, "OK");
@@ -6344,7 +6344,7 @@ static bool HandleMessageActual(void) {
     if (hasonloglatency)
       LuaOnLogLatency(reqtime, contime);
     if (loglatency || LOGGABLE(kLogDebug))
-      LOGF(kLogDebug, "(stat) %`'.*s latency r: %,ldµs c: %,ldµs",
+      LOGF(kLogDebug, "(stat) %`.*s latency r: %,ldµs c: %,ldµs",
            cpm.msg.uri.b - cpm.msg.uri.a, inbuf.p + cpm.msg.uri.a, reqtime,
            contime);
   }
@@ -7018,14 +7018,14 @@ static int TlsRoutePsk(void *ctx, mbedtls_ssl_context *ssl,
   for (i = 0; i < psks.n; ++i) {
     if (SlicesEqual((void *)identity, identity_len, psks.p[i].identity,
                     psks.p[i].identity_len)) {
-      DEBUGF("(ssl) TlsRoutePsk(%`'.*s)", identity_len, identity);
+      DEBUGF("(ssl) TlsRoutePsk(%`.*s)", identity_len, identity);
       mbedtls_ssl_set_hs_psk(ssl, psks.p[i].key, psks.p[i].key_len);
       // keep track of selected psk to report its identity
       sslpskindex = i + 1;  // use index+1 to check against 0 (when not set)
       return 0;
     }
   }
-  WARNF("(ssl) TlsRoutePsk(%`'.*s) not found", identity_len, identity);
+  WARNF("(ssl) TlsRoutePsk(%`.*s) not found", identity_len, identity);
   return -1;
 }
 

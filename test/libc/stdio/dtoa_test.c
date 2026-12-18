@@ -96,8 +96,8 @@ TEST(printf, double) {
     if (strcmp(Vd[i].s, buf)) {
       fprintf(stderr,
               "TEST FAILED\n"
-              "EXPECT_STREQ(%`'s, FMT(%`'s, DUB(0x%016lx)))\n"
-              "     BUT GOT %`'s\n",
+              "EXPECT_STREQ(%`s, FMT(%`s, DUB(0x%016lx)))\n"
+              "     BUT GOT %`s\n",
               Vd[i].s, Vd[i].f, Vd[i].i, buf);
       testlib_incrementfailed();
     }
@@ -156,8 +156,8 @@ TEST(printf, longdouble) {
     if (strcmp(Vx[i].s, buf)) {
       fprintf(stderr,
               "TEST FAILED\n"
-              "\t{%`'s, %`'s, DUBBLE(%x, %x, %x, %x, %x)}\n"
-              "\t→%`'s\n",
+              "\t{%`s, %`s, DUBBLE(%x, %x, %x, %x, %x)}\n"
+              "\t→%`s\n",
               Vx[i].s, Vx[i].f, Vx[i].u.i[4], Vx[i].u.i[3], Vx[i].u.i[2],
               Vx[i].u.i[1], Vx[i].u.i[0], buf);
       testlib_incrementfailed();

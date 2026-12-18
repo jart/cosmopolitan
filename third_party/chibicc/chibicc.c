@@ -474,13 +474,13 @@ static void print_token(FILE *out, Token *tok) {
     case TK_STR:
       switch (tok->ty->base->size) {
         case 1:
-          fprintf(out, "%`'.*s", tok->ty->array_len - 1, tok->str);
+          fprintf(out, "%`.*s", tok->ty->array_len - 1, tok->str);
           break;
         case 2:
-          fprintf(out, "%`'.*hs", tok->ty->array_len - 1, tok->str);
+          fprintf(out, "%`.*hs", tok->ty->array_len - 1, tok->str);
           break;
         case 4:
-          fprintf(out, "%`'.*ls", tok->ty->array_len - 1, tok->str);
+          fprintf(out, "%`.*ls", tok->ty->array_len - 1, tok->str);
           break;
         default:
           UNREACHABLE();

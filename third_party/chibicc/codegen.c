@@ -2635,7 +2635,7 @@ void codegen(Obj *prog, FILE *out) {
   File **files = get_input_files();
   println("# -*- mode:unix-assembly -*-");
   for (int i = 0; files[i]; i++) {
-    println("\t.file\t%d %`'s", files[i]->file_no, files[i]->name);
+    println("\t.file\t%d %`s", files[i]->file_no, files[i]->name);
   }
   assign_lvar_offsets(prog);
   emit_staticasms(staticasms);

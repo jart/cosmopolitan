@@ -588,7 +588,7 @@ int mbedtls_test_rnd_pseudo_rand(void *rng_state, unsigned char *output,
  */
 int verify_string(char **str) {
   if ((*str)[0] != '"' || (*str)[strlen(*str) - 1] != '"') {
-    WRITE("Expected string (with \"\") for parameter and got: %`'s\n", *str);
+    WRITE("Expected string (with \"\") for parameter and got: %`s\n", *str);
     return -1;
   }
   (*str)++;

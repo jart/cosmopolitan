@@ -68,12 +68,11 @@
 #define FLAGS_QUOTE     0x200
 #define FLAGS_GROUPING  FLAGS_NOQUOTE
 
-#define __FMT_PUT(C)              \
-  do {                            \
-    char Buf[1] = {C};            \
-    if (out(Buf, arg, 1) == -1) { \
-      return -1;                  \
-    }                             \
+#define __FMT_PUT(C)            \
+  do {                          \
+    char Buf[1] = {C};          \
+    if (out(Buf, arg, 1) == -1) \
+      return -1;                \
   } while (0)
 
 struct FPBits {
@@ -146,7 +145,7 @@ static int __fmt_ntoa_format(int out(const char *, void *, size_t), void *arg,
   unsigned actual_buf_len;
   actual_buf_len = len;
   prec_width_zeros = 0;
-  /* pad leading zeros */
+  // pad leading zeros
   if (width && (flags & FLAGS_ZEROPAD) &&
       (negative || (flags & (FLAGS_PLUS | FLAGS_SPACE)))) {
     width--;
@@ -159,27 +158,23 @@ static int __fmt_ntoa_format(int out(const char *, void *, size_t), void *arg,
     prec_width_zeros += (width - len);
     len = width;
   }
-  /* handle hash */
+  // handle hash
   if (flags & FLAGS_HASH) {
     if ((!(flags & FLAGS_PRECISION) || log2base == 3) && len &&
         ((len >= prec) || (len >= width)) &&
         (prec_width_zeros || buf[len - 1] == '0')) {
-      if (prec_width_zeros) {
+      if (prec_width_zeros)
         --prec_width_zeros;
-      }
       --len;
-      if (len < actual_buf_len) {
+      if (len < actual_buf_len)
         actual_buf_len = len;
-      }
       if (len && (log2base == 4 || log2base == 1) &&
           (prec_width_zeros || buf[len - 1] == '0')) {
-        if (prec_width_zeros) {
+        if (prec_width_zeros)
           --prec_width_zeros;
-        }
         --len;
-        if (len < actual_buf_len) {
+        if (len < actual_buf_len)
           actual_buf_len = len;
-        }
       }
     }
     alternate_form_middle_char = '\0';
@@ -197,18 +192,16 @@ static int __fmt_ntoa_format(int out(const char *, void *, size_t), void *arg,
     sign_character = '-';
   } else if (flags & FLAGS_PLUS) {
     ++len;
-    sign_character = '+'; /* ignore the space if the '+' exists */
+    sign_character = '+';  // ignore the space if the '+' exists
   } else if (flags & FLAGS_SPACE) {
     ++len;
     sign_character = ' ';
   }
-  /* pad spaces up to given width */
-  if (!(flags & FLAGS_LEFT) && !(flags & FLAGS_ZEROPAD)) {
-    if (len < width) {
+  // pad spaces up to given width
+  if (!(flags & FLAGS_LEFT) && !(flags & FLAGS_ZEROPAD))
+    if (len < width)
       if (__fmt_pad(out, arg, width - len) == -1)
         return -1;
-    }
-  }
   if (sign_character != '\0' && out(&sign_character, arg, 1) == -1)
     return -1;
   if (flags & FLAGS_HASH) {
@@ -224,13 +217,11 @@ static int __fmt_ntoa_format(int out(const char *, void *, size_t), void *arg,
   reverse(buf, actual_buf_len);
   if (out(buf, arg, actual_buf_len) == -1)
     return -1;
-  /* append pad spaces up to given width */
-  if (flags & FLAGS_LEFT) {
-    if (len < width) {
+  // append pad spaces up to given width
+  if (flags & FLAGS_LEFT)
+    if (len < width)
       if (__fmt_pad(out, arg, width - len) == -1)
         return -1;
-    }
-  }
   return 0;
 }
 
@@ -262,7 +253,7 @@ static int __fmt_ntoa2(int out(const char *, void *, size_t), void *arg,
         value >>= log2base;
       }
       if ((flags & FLAGS_GROUPING) && count == 3) {
-        buf[len++] = ',';
+        buf[len++] = '\'';
         count = 1;
       } else {
         count++;
@@ -283,15 +274,13 @@ static int __fmt_ntoa(int out(const char *, void *, size_t), void *arg,
   bool neg;
   uint128_t sign;
 
-  /* ignore '0' flag when prec or minus flag is given */
-  if (flags & (FLAGS_PRECISION | FLAGS_LEFT)) {
+  // ignore '0' flag when prec or minus flag is given
+  if (flags & (FLAGS_PRECISION | FLAGS_LEFT))
     flags &= ~FLAGS_ZEROPAD;
-  }
 
-  /* no plus / space flag for u, x, X, o, b */
-  if (!(flags & FLAGS_ISSIGNED)) {
+  // no plus / space flag for u, x, X, o, b
+  if (!(flags & FLAGS_ISSIGNED))
     flags &= ~(FLAGS_PLUS | FLAGS_SPACE);
-  }
 
   neg = 0;
   sign = 1;
@@ -339,14 +328,12 @@ static int __fmt_cescapec(int c) {
     case '\\':
       return '\\' | '\\' << 8;
     default:
-      if (' ' <= c && c <= '~') {
+      if (' ' <= c && c <= '~')
         return c;
-      } else {
-        return '\\' |                          //
-               ('0' + (c >> 6)) << 8 |         //
-               ('0' + ((c >> 3) & 7)) << 16 |  //
-               ('0' + (c & 7)) << 24;
-      }
+      return '\\' |                          //
+             ('0' + (c >> 6)) << 8 |         //
+             ('0' + ((c >> 3) & 7)) << 16 |  //
+             ('0' + (c & 7)) << 24;
   }
 }
 
@@ -406,9 +393,8 @@ static int __fmt_stoa(int out(const char *, void *, size_t), void *arg,
     p = ((flags & FLAGS_REPR) ? "NULL" : "(null)");
     signbit = 0;
     flags |= FLAGS_NOQUOTE;
-    if (flags & FLAGS_PRECISION) {
-      precision = min(strlen(p), precision);
-    }
+    if (flags & FLAGS_PRECISION)
+      precision = MIN(strlen(p), precision);
   }
 
   ignorenul = false;
@@ -1270,10 +1256,8 @@ static int __fmt_noop(const char *, void *, size_t) {
  *
  *   - `%,d`    thousands separators
  *   - `%'s`    escaped c string literal
- *   - ``%`c``  c escaped character
- *   - ``%`'c`` c escaped character quoted
- *   - ``%`s``  c escaped string
- *   - ``%`'s`` c escaped string quoted
+ *   - ``%`c``  c escaped character quoted
+ *   - ``%`s``  c escaped string quoted
  *   - ``%`s``  escaped double quoted c string literal
  *   - ``%`c``  escaped double quoted c character literal
  *   - `%+d`    plus leftpad if positive (aligns w/ negatives)
@@ -1411,13 +1395,11 @@ int __fmt(void *fn, void *arg, const char *format, va_list va, size_t *wrote) {
         flags |= FLAGS_HASH;
         goto getflag;
       case ',':
+      case '\'':
         flags |= FLAGS_GROUPING;
         goto getflag;
       case '`':
-        flags |= FLAGS_REPR;
-        // fallthrough
-      case '\'':
-        flags |= FLAGS_QUOTE;
+        flags |= FLAGS_REPR | FLAGS_QUOTE;
         goto getflag;
       default:
         format--;

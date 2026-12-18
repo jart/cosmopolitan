@@ -50,7 +50,7 @@ static void PrintString(uint8_t *p, long n, const char *name) {
   s = xmalloc(n + 1);
   s[n] = '\0';
   memcpy(s, p, n);
-  printf("\t.ascii\t%-`'*.*s# %s\n", 35, n, s, name);
+  printf("\t.ascii\t%-`*.*s# %s\n", 35, n, s, name);
   free(s);
 }
 
@@ -119,7 +119,7 @@ static void Print(void) {
     CHECK_NOTNULL((p = memchr(b, '\0', symbolslen - o)), "%p %p %p %p %`.s", b,
                   data, symbols, o, b);
     n = p - b;
-    printf("\t.asciz\t%#-`'*.*s# %u\n", 35, n, b, i);
+    printf("\t.asciz\t%#-`*.*s# %u\n", 35, n, b, i);
   }
 
   offset = 8 + 60 + arsize;

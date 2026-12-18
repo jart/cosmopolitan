@@ -45,7 +45,7 @@ TEST(VisualizeControlCodes, testWeirdHttp) {
   size_t n = 31337;
   char *p, B[] = "\0GET /redbean.lua\n\n";
   ASSERT_NE(0, (p = gc(VisualizeControlCodes(B, sizeof(B), &n))));
-  EXPECT_STREQ("\"␀GET /redbean.lua\\n\\n␀\"", gc(xasprintf("%`'.*s", n, p)));
+  EXPECT_STREQ("\"␀GET /redbean.lua\\n\\n␀\"", gc(xasprintf("%`.*s", n, p)));
 }
 
 BENCH(VisualizeControlCodes, bench) {
