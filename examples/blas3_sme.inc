@@ -42,6 +42,7 @@ struct Job {
   long S;     // elements per packed panel
   long next_pack;
   long next_tile;
+  long kb;  // k block size for narrow kernel
 };
 
 #if BLAS3_SME_WIDE
@@ -164,40 +165,89 @@ inline void kernel(const __bf16 *a, const __bf16 *b, long S, long k, __bf16 *C,
 
 #else
 
+// accumulating in bf16 loses precision quickly, since once the sum gets
+// big enough, the products become smaller than half an ulp and they get
+// rounded away. so we divide k into blocks, sum each block in the bf16
+// za tiles, and then add those partial sums into f32 accumulators which
+// live in memory, because the two za16 tiles use the whole za array
+long block_size(void) {
+  static long kb = [] {
+    const char *s = getenv("BLAS_KB");
+    return s ? std::max(4l, atol(s) & -4l) : 256;
+  }();
+  return kb;
+}
+
+// adds rows of za16 tiles to f32 accumulators, or overwrites them if it's
+// the first block. acc[(t*H + j)*H + i] holds column j row i of tile t
+inline void flush(float *acc, long nr,
+                  bool first) __arm_streaming __arm_inout("za") {
+  long H = svcnth();
+  long W = svcntw();
+  svbool_t pt = svptrue_b16();
+  svbool_t ps = svptrue_b32();
+  svbfloat16_t z = svdup_bf16(0);
+  for (long t = 0; t < 2; ++t)
+    for (long j = 0; j < nr; ++j) {
+      float *q = acc + (t * H + j) * H;
+      svbfloat16_t r = t ? svread_hor_za16_bf16_m(z, pt, 1, j)
+                         : svread_hor_za16_bf16_m(z, pt, 0, j);
+      // bf16 is the top half of f32, so interleaving with zero widens
+      svfloat32_t lo = svreinterpret_f32(svzip1(z, r));
+      svfloat32_t hi = svreinterpret_f32(svzip2(z, r));
+      if (!first) {
+        lo = svadd_x(ps, lo, svld1(ps, q));
+        hi = svadd_x(ps, hi, svld1(ps, q + W));
+      }
+      svst1(ps, q, lo);
+      svst1(ps, q + W, hi);
+    }
+}
+
 // computes tile of 2x1 panels
 inline void kernel(const __bf16 *a, const __bf16 *b, long S, long k, __bf16 *C,
-                   long ldc, long mr,
-                   long nr) __arm_streaming __arm_inout("za") {
+                   long ldc, long mr, long nr, long kb,
+                   float *acc) __arm_streaming __arm_inout("za") {
   svbool_t pt = svptrue_b16();
   svcount_t pn = svptrue_c16();
   const __bf16 *a1 = a + S;
   long H = svcnth();
-  svzero_za();
+  long W = svcntw();
 #define STEP(a0v, a1v, b0v)                \
   svmopa_za16_bf16_m(0, pt, pt, b0v, a0v); \
   svmopa_za16_bf16_m(1, pt, pt, b0v, a1v)
-  long l = 0;
-  for (; l + 4 <= k; l += 4) {
-    svbfloat16x4_t x0 = svld1_x4(pn, a + l * H);
-    svbfloat16x4_t x1 = svld1_x4(pn, a1 + l * H);
-    svbfloat16x4_t y0 = svld1_x4(pn, b + l * H);
-    STEP(svget4(x0, 0), svget4(x1, 0), svget4(y0, 0));
-    STEP(svget4(x0, 1), svget4(x1, 1), svget4(y0, 1));
-    STEP(svget4(x0, 2), svget4(x1, 2), svget4(y0, 2));
-    STEP(svget4(x0, 3), svget4(x1, 3), svget4(y0, 3));
-  }
-  for (; l < k; ++l) {
-    svbfloat16_t x0 = svld1(pt, a + l * H);
-    svbfloat16_t x1 = svld1(pt, a1 + l * H);
-    svbfloat16_t y0 = svld1(pt, b + l * H);
-    STEP(x0, x1, y0);
+  for (long l0 = 0; l0 < k; l0 += kb) {
+    long l1 = std::min(k, l0 + kb);
+    long l = l0;
+    svzero_za();
+    for (; l + 4 <= l1; l += 4) {
+      svbfloat16x4_t x0 = svld1_x4(pn, a + l * H);
+      svbfloat16x4_t x1 = svld1_x4(pn, a1 + l * H);
+      svbfloat16x4_t y0 = svld1_x4(pn, b + l * H);
+      STEP(svget4(x0, 0), svget4(x1, 0), svget4(y0, 0));
+      STEP(svget4(x0, 1), svget4(x1, 1), svget4(y0, 1));
+      STEP(svget4(x0, 2), svget4(x1, 2), svget4(y0, 2));
+      STEP(svget4(x0, 3), svget4(x1, 3), svget4(y0, 3));
+    }
+    for (; l < l1; ++l) {
+      svbfloat16_t x0 = svld1(pt, a + l * H);
+      svbfloat16_t x1 = svld1(pt, a1 + l * H);
+      svbfloat16_t y0 = svld1(pt, b + l * H);
+      STEP(x0, x1, y0);
+    }
+    flush(acc, nr, !l0);
   }
 #undef STEP
+  svbool_t ps = svptrue_b32();
   svbool_t p0 = svwhilelt_b16_s64(0, mr);
-  svbool_t p1 = svwhilelt_b16_s64(H, mr);
+  svbool_t p1 = svwhilelt_b16_s64(0, mr - H);
   for (long j = 0; j < nr; ++j) {
-    svst1_hor_za16(0, j, p0, C + ldc * j);
-    svst1_hor_za16(1, j, p1, C + ldc * j + H);
+    float *q0 = acc + j * H;
+    float *q1 = acc + (H + j) * H;
+    svst1(p0, C + ldc * j,
+          svcvt_bf16_f32_x2(svcreate2(svld1(ps, q0), svld1(ps, q0 + W))));
+    svst1(p1, C + ldc * j + H,
+          svcvt_bf16_f32_x2(svcreate2(svld1(ps, q1), svld1(ps, q1 + W))));
   }
 }
 
@@ -210,12 +260,21 @@ SME_WORKER void tile_worker(Job *J) {
   long xt = (J->n + N - 1) / N;
   long yt = (J->m + M - 1) / M;
   const __bf16 *B = J->P + J->S * roundup((J->m + V - 1) / V, MR);
+#if !BLAS3_SME_WIDE
+  long H = svcnth();
+  float acc[2 * H * H] __attribute__((__aligned__(64)));
+#endif
   for (long t; (t = claim(&J->next_tile)) < xt * yt;) {
     long i = t / xt;
     long j = t % xt;
     kernel(J->P + i * MR * J->S, B + j * NR * J->S, J->S, J->k,  //
            J->C + J->ldc * j * N + i * M, J->ldc,                //
-           std::min(M, J->m - i * M), std::min(N, J->n - j * N));
+           std::min(M, J->m - i * M), std::min(N, J->n - j * N)
+#if !BLAS3_SME_WIDE
+                                          ,
+           J->kb, acc
+#endif
+    );
   }
 }
 
@@ -238,6 +297,7 @@ void sgemm(long m, long n, long k,     //
 #else
   J.V = H;
   J.S = k * H;
+  J.kb = block_size();
 #endif
   long panels =
       roundup((m + J.V - 1) / J.V, MR) + roundup((n + J.V - 1) / J.V, NR);

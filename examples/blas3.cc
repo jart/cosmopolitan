@@ -29,7 +29,6 @@
 #include <arm_neon.h>
 #include <arm_sme.h>
 #include <sys/auxv.h>
-#include "libc/dce.h"
 #endif
 
 //
@@ -53,30 +52,6 @@
 //     Available: https://jart.dev/matmul/. [Accessed: 29-Mar-2024].
 
 #define ITERATIONS 100
-
-#ifdef __aarch64__
-// SME ABI support routines which cosmo doesn't provide yet. they use a
-// special calling convention so they need to be written in assembly.
-//
-// - __arm_tpidr2_save is called by functions having their own ZA state if
-//   the caller has lazily saved ZA state, but nothing here does that.
-//
-// - __arm_get_current_vg is called by locally streaming functions to save
-//   the non-streaming vector length for unwinders. it needs to be zero on
-//   systems without non-streaming SVE, e.g. Apple. please note arch can't
-//   be armv9-a below, otherwise gcc uses CNTD, which'd SIGILL on Apple.
-asm(".weak\t__arm_tpidr2_save\n\t"
-    ".type\t__arm_tpidr2_save,%function\n"
-    "__arm_tpidr2_save:\n\t"
-    "brk\t#0\n\t"
-    ".size\t__arm_tpidr2_save,.-__arm_tpidr2_save\n\t"
-    ".weak\t__arm_get_current_vg\n\t"
-    ".type\t__arm_get_current_vg,%function\n"
-    "__arm_get_current_vg:\n\t"
-    "mov\tx0,#0\n\t"
-    "ret\n\t"
-    ".size\t__arm_get_current_vg,.-__arm_get_current_vg");
-#endif
 
 namespace {
 namespace tinyBLAS {
@@ -143,6 +118,10 @@ int get_threads(void) {
   return n;
 }
 
+// arch can't be armv9-a here, because that implies sve, in which case
+// gcc saves the vector granule for unwinders using cntd, rather than by
+// calling __arm_get_current_vg(), and that would SIGILL on apple, which
+// only has streaming sve
 #pragma GCC push_options
 #pragma GCC target("arch=armv8.2-a+sme2+bf16")
 namespace sme_wide {
@@ -161,19 +140,15 @@ namespace sme_narrow {
 }  // namespace sme_narrow
 #pragma GCC pop_options
 
-bool has_feature(const char *xnu, unsigned long linux2) {
-  if (IsXnu()) {
-    int x = 0;
-    size_t n = sizeof(x);
-    return !sysctlbyname(xnu, &x, &n, 0, 0) && x;
-  }
-  return !!(getauxval(AT_HWCAP2) & linux2);
+// on xnu the ape loader synthesizes these from hw.optional.arm sysctls
+bool has_feature(unsigned long hwcap2) {
+  return (getauxval(AT_HWCAP2) & hwcap2) == hwcap2;
 }
 
-#define HAS_BF16       has_feature("hw.optional.arm.FEAT_BF16", 1ul << 14)
-#define HAS_SME2       has_feature("hw.optional.arm.FEAT_SME2", 1ul << 37)
-#define HAS_SME_B16F32 has_feature("hw.optional.arm.SME_B16F32", 1ul << 28)
-#define HAS_SME_B16B16 has_feature("hw.optional.arm.FEAT_SME_B16B16", 1ul << 41)
+#define HAS_BF16       has_feature(HWCAP2_BF16)
+#define HAS_SME2       has_feature(HWCAP2_SME2)
+#define HAS_SME_B16F32 has_feature(HWCAP2_SME_B16F32)
+#define HAS_SME_B16B16 has_feature(HWCAP2_SME_B16B16)
 
 #endif  // __aarch64__
 
@@ -322,10 +297,11 @@ double *reference(int m, int n, int k,       //
 #pragma omp parallel for
   for (int j = 0; j < n; ++j)
     for (int i = 0; i < m; ++i) {
-      double d = 0;
+      double sum = 0;
       for (int l = 0; l < k; ++l)
-        d += (double)(float)A[(long)lda * i + l] * (float)B[(long)ldb * j + l];
-      R[(long)m * j + i] = d;
+        sum = fma((double)(float)A[(long)lda * i + l],
+                  (float)B[(long)ldb * j + l], sum);
+      R[(long)m * j + i] = sum;
     }
   return R;
 }
@@ -350,7 +326,7 @@ Badness measure(int m, int n, const double *R, F get) {
 }
 
 int main(int argc, char *argv[]) {
-  int m = argc > 1 ? atoi(argv[1]) : 1024;
+  int m = argc > 1 ? atoi(argv[1]) : 1000;
   int n = argc > 2 ? atoi(argv[2]) : m;
   int k = argc > 3 ? atoi(argv[3]) : m;
   int lda, ldb, ldc;

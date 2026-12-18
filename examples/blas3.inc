@@ -53,7 +53,8 @@ inline Vector load(const __bf16 *p) {
 
 // bf16 is the top half of a float
 inline __m256 odds(Vector x) {
-  return _mm256_castsi256_ps(_mm256_and_si256(x, _mm256_set1_epi32(0xffff0000)));
+  return _mm256_castsi256_ps(
+      _mm256_and_si256(x, _mm256_set1_epi32(0xffff0000)));
 }
 
 inline __m256 evens(Vector x) {
