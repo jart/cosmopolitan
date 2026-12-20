@@ -133,10 +133,10 @@ endif
 
 ifneq ($(findstring aarch64,$(MODE)),)
 ARCH = aarch64
-HOSTS ?= armpit.local
+HOSTS ?= armpit.local pi5.lan
 else
 ARCH = x86_64
-HOSTS ?= rat.local
+HOSTS ?= rat.lan beast.lan
 endif
 
 ZIPOBJ_FLAGS += -a$(ARCH)

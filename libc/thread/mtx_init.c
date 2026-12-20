@@ -78,12 +78,10 @@ int mtx_init(mtx_t *mtx, int type) {
     case mtx_timed:
     case mtx_plain | mtx_recursive:
     case mtx_timed | mtx_recursive:
-      atomic_store_explicit(&mtx->_nsync, 0, memory_order_relaxed);
+      atomic_init(&mtx->_nsync, 0);
       mtx->_waiters = 0;
-      atomic_store_explicit(&mtx->_word,
-                            (type & mtx_recursive) ? PTHREAD_MUTEX_RECURSIVE
-                                                   : PTHREAD_MUTEX_NORMAL,
-                            memory_order_relaxed);
+      atomic_init(&mtx->_word, (type & mtx_recursive) ? PTHREAD_MUTEX_RECURSIVE
+                                                      : PTHREAD_MUTEX_NORMAL);
       return thrd_success;
     default:
       return thrd_error;

@@ -64,7 +64,13 @@ $(LIBC_TINYMATH_A_OBJS): private			\
 			-fno-associative-math		\
 			-fno-finite-math-only		\
 			-fno-cx-limited-range		\
-			-ffp-int-builtin-inexact
+			-ffp-int-builtin-inexact	\
+
+ifeq ($(ARCH), x86_64)
+$(LIBC_TINYMATH_A_OBJS): private			\
+		CFLAGS +=				\
+			-mstringop-strategy=loop
+endif
 
 LIBC_TINYMATH_LIBS = $(foreach x,$(LIBC_TINYMATH_ARTIFACTS),$($(x)))
 LIBC_TINYMATH_HDRS = $(foreach x,$(LIBC_TINYMATH_ARTIFACTS),$($(x)_HDRS))
