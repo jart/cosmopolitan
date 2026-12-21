@@ -21,6 +21,7 @@
 #include "dsp/core/kss8.h"
 #include "dsp/scale/cdecimate2xuint8x8.h"
 #include "libc/macros.h"
+#include "libc/mem/mem.h"
 #include "libc/nexgen32e/x86feature.h"
 #include "libc/str/str.h"
 #include "libc/x/x.h"
@@ -38,7 +39,10 @@
 
 signed char g_magikarp[8];
 const signed char kMagikarp[8][8] = {
-    {-1, -1, 3, 15, 15, 3, -1, -1},  // magic kernel sharp
+    // Magic Kernel Sharp 2013 at half scale is exactly
+    // {-1, -9, -16, 32, 122, 122, 32, -16, -9, -1} / 256
+    // and this is what that rounds to with eight taps
+    {-1, -2, 4, 15, 15, 4, -2, -1},  // magic kernel sharp
     {-1, -3, 6, 28, 6, -3, -1, 0},   //
     {0, 0, -11, 53, -11, 0, 0, 0},   //
     {-2, -6, 2, 22, 22, 2, -6, -2},  //
@@ -47,63 +51,67 @@ const signed char kMagikarp[8][8] = {
 
 signed char g_magkern[8];
 const signed char kMagkern[8][8] = {
-    {1, 2, 3, 10, 10, 3, 2, 1},
+    // Magic Kernel at half scale is {1, 9, 22, 22, 9, 1} / 64
+    {0, 1, 4, 11, 11, 4, 1, 0},  // magic kernel
     {0, 4, 4, 16, 4, 4, 0, 0},
     {0, 1, 2, 6, 14, 6, 2, 1},
     {0, 1, 2, 13, 13, 2, 1, 0},
 };
 
-void *Magikarp2xX(long ys, long xs, unsigned char p[ys][xs], long yn, long xn) {
+static void *Decimate2xX(long ys, long xs, unsigned char p[ys][xs], long yn,
+                         long xn, const signed char K[8]) {
   long y;
   if (yn && xn > 1) {
     for (y = 0; y < yn; ++y) {
       /* gcc/clang both struggle with left-to-right matrix ops */
-      cDecimate2xUint8x8(xn, p[y], g_magikarp);
+      cDecimate2xUint8x8(xn, p[y], K);
     }
   }
   return p;
+}
+
+static void *Decimate2xY(long ys, long xs, unsigned char p[ys][xs], long yn,
+                         long xn, const signed char k[8]) {
+  signed char K[8];
+  long i, j, y, x, h;
+  unsigned char *orig;
+  const unsigned char *r[8];
+  if (yn < 2 || xn < 1)
+    return p;
+  memcpy(K, k, sizeof(K));
+  /* the top two rows get overwritten before we're finished reading them */
+  orig = xmalloc(xn * 2);
+  memcpy(orig, p[0], xn);
+  memcpy(orig + xn, p[1], xn);
+  for (h = HALF(yn), y = 0; y < h; ++y) {
+    for (i = 0; i < 8; ++i) {
+      j = MIN(yn - 1, MAX(0, y * 2 - 3 + i));
+      r[i] = j < 2 ? orig + j * xn : p[j];
+    }
+    for (x = 0; x < xn; ++x) {
+      p[y][x] = /* gcc/clang are good at optimizing top-to-bottom matrix ops */
+          MAGIKARP(r[0][x], r[1][x], r[2][x], r[3][x], r[4][x], r[5][x],
+                   r[6][x], r[7][x]);
+    }
+  }
+  free(orig);
+  return p;
+}
+
+void *Magikarp2xX(long ys, long xs, unsigned char p[ys][xs], long yn, long xn) {
+  return Decimate2xX(ys, xs, p, yn, xn, g_magikarp);
 }
 
 void *Magikarp2xY(long ys, long xs, unsigned char p[ys][xs], long yn, long xn) {
-  long y, x, h;
-  signed char K[8];
-  memcpy(K, g_magikarp, sizeof(K));
-  for (h = HALF(yn), y = 0; y < h; ++y) {
-    for (x = 0; x < xn; ++x) {
-      p[y][x] = /* gcc/clang are good at optimizing top-to-bottom matrix ops */
-          MAGIKARP(p[MAX(00 + 0, y * 2 - 3)][x], p[MAX(00 + 0, y * 2 - 2)][x],
-                   p[MAX(00 + 0, y * 2 - 1)][x], p[MIN(yn - 1, y * 2 + 0)][x],
-                   p[MIN(yn - 1, y * 2 + 1)][x], p[MIN(yn - 1, y * 2 + 2)][x],
-                   p[MIN(yn - 1, y * 2 + 3)][x], p[MIN(yn - 1, y * 2 + 4)][x]);
-    }
-  }
-  return p;
+  return Decimate2xY(ys, xs, p, yn, xn, g_magikarp);
 }
 
 void *Magkern2xX(long ys, long xs, unsigned char p[ys][xs], long yn, long xn) {
-  long y;
-  if (yn && xn > 1) {
-    for (y = 0; y < yn; ++y) {
-      cDecimate2xUint8x8(xn, p[y], g_magkern);
-    }
-  }
-  return p;
+  return Decimate2xX(ys, xs, p, yn, xn, g_magkern);
 }
 
 void *Magkern2xY(long ys, long xs, unsigned char p[ys][xs], long yn, long xn) {
-  long y, x, h;
-  signed char K[8];
-  memcpy(K, g_magkern, sizeof(K));
-  for (h = HALF(yn), y = 0; y < h; ++y) {
-    for (x = 0; x < xn; ++x) {
-      p[y][x] =
-          MAGIKARP(p[MAX(00 + 0, y * 2 - 3)][x], p[MAX(00 + 0, y * 2 - 2)][x],
-                   p[MAX(00 + 0, y * 2 - 1)][x], p[MIN(yn - 1, y * 2 + 0)][x],
-                   p[MIN(yn - 1, y * 2 + 1)][x], p[MIN(yn - 1, y * 2 + 2)][x],
-                   p[MIN(yn - 1, y * 2 + 3)][x], p[MIN(yn - 1, y * 2 + 4)][x]);
-    }
-  }
-  return p;
+  return Decimate2xY(ys, xs, p, yn, xn, g_magkern);
 }
 
 void *MagikarpY(long dys, long dxs, unsigned char d[dys][dxs], long sys,

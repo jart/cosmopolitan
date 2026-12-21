@@ -23,6 +23,7 @@ TEST_TOOL_VIZ_LIB_CHECKS =				\
 	$(TEST_TOOL_VIZ_LIB_SRCS_TEST:%.c=o/$(MODE)/%.runs)
 
 TEST_TOOL_VIZ_LIB_DIRECTDEPS =				\
+	DSP_CORE					\
 	DSP_MPEG					\
 	LIBC_FMT					\
 	LIBC_INTRIN					\

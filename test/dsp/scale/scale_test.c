@@ -135,12 +135,12 @@ poonnmmmmmmmmnnnnnmmmmmmmmnnopp\n\
 oonnmmmmmnnoppqqppoonnmmmmmnnop\n\
 onnmmmmnooqrsttttsrqponmmmmmnno\n\
 onmmmmnopqstvwwwwvutrqonmmmmnno\n\
-onmmmmnoqrtvwxyyyxwusrpommmmmno\n\
+onmmmmnoqrtvwxyyyxwusrpnmmmmmno\n\
 onmmmmnoprtvwxyyyxvusqpnmmmmmno\n\
 onmmmmmnpqrtuvwwvutsrponmmmmnno\n\
 onnmmmmmnopqrssssrrqoonmmmmmnoo\n\
 oonnmmmmmmnnoopppponnmmmmmmnoop\n\
-pponnmmmmmmmmmmmmmmmmmmmmnnoopp\n\
+ppoonmmmmmmmmmmmmmmmmmmmmnnoopp\n\
 pppoonnmmmmmmmmmmmmmmmmnnoopppp\n\
 pppppooonnnmmmmmmmmnnnooopppppp\n\
 pppppppppooooooooooooppppppppqp",
@@ -157,7 +157,7 @@ ppppppppppooononnnnnmmmmmmmmmmmmmmmmmmmmmnnnnnonooopppppppppp\n\
 ppppppoononnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnnonoopppppp\n\
 pppoononnmmmmmmmmmmmmmmmmmnnnnnnnnnmmmmmmmmmmmmmmmmmnnonooppp\n\
 poonnnnmmmmmmmmmmmnnnnoooppppqqqppppooonnnnmmmmmmmmmmmnnnnoop\n\
-oonnnnmmmmmmmmmnooppqqrrsstttttttttssrrqqppoonmmmmmmmmmnnnnoo\n\
+oonnnnmmmmmmmmmnooppqqqrsstttttttttssrqqqppoonmmmmmmmmmnnnnoo\n\
 onnnnmmmmmmmnnnoppqqsttuvvwwwwwwwwwvvuttsqqpponnnmmmmmmmnnnno\n\
 onnnmmmmmmmmnnoopqrsttuvwwxxyyyyyxxwwvuttsrqpoonnmmmmmmmmnnno\n\
 onnnmmmmmmmmnnoopqrsstuvwwxxyyyyyxxwwvutssrqpoonnmmmmmmmmnnno\n\
@@ -166,9 +166,69 @@ ooonnmmmmmmmmmmmnooooqqqrrrsssssssrrrqqqoooonmmmmmmmmmmmnnooo\n\
 pooonnnmmmmmmmmmmmmmnnnnopoopppppooponnnnmmmmmmmmmmmmmnnnooop\n\
 ppppoononnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnonoopppp\n\
 pppppppoonoonnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnoonooppppppp\n\
-pppppppppppoooooonnnnnnmmmmmmmmmmmmmmmnnnnnnoooooopppppppppqp\n\
+pppppppppppoooononnnnnnmmmmmmmmmmmmmmmnnnnnnonoooopppppppppqp\n\
 pqpppppppppppppppppoooooooooooooooooooooooppppppppppppppppprp",
                gc(bingblit(32, 61, M[0], 16, 61)));
+}
+
+// expected values were computed using john costella's reference code
+TEST(gyarados, testEnlarge2x) {
+  static const unsigned char kWant[16][16] = {
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 99, 97, 97, 99, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 99, 109, 127, 127, 109, 99, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 99, 97, 127, 171, 171, 127, 97, 99, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 99, 97, 127, 171, 171, 127, 97, 99, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 99, 109, 127, 127, 109, 99, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 99, 97, 97, 99, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+      {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},  //
+  };
+  unsigned char A[1][8][8], B[1][16][16];
+  memset(A, 100, sizeof(A));
+  A[0][3][4] = 200;
+  EzGyarados(1, 16, 16, B, 1, 8, 8, A, 0, 1, 16, 16, 8, 8, 0, 0, 0, 0);
+  for (int y = 0; y < 16; ++y)
+    for (int x = 0; x < 16; ++x)
+      EXPECT_EQ(kWant[y][x], B[0][y][x], "y=%d x=%d", y, x);
+}
+
+TEST(gyarados, testFlatStaysFlat) {
+  static unsigned char A[1][40][40], B[1][40][40];
+  for (int c = 0; c < 256; c += 15) {
+    memset(A, c, sizeof(A));
+    for (int sn = 1; sn <= 40; sn += 3) {
+      for (int dn = 1; dn <= 40; dn += 3) {
+        memset(B, ~c, sizeof(B));
+        EzGyarados(1, 40, 40, B, 1, 40, 40, A, 0, 1, dn, dn, sn, sn, 0, 0, 0,
+                   0);
+        for (int i = 0; i < dn * dn; ++i)
+          ASSERT_EQ(c, B[0][i / dn][i % dn]);
+      }
+    }
+  }
+}
+
+// both axes should do the same thing, even though they work in-place
+TEST(magikarp, testAxesAgree) {
+  static unsigned char X[40][40], Y[40][40];
+  for (int n = 2; n <= 40; ++n) {
+    for (int i = 0; i < 40; ++i)
+      for (int j = 0; j < 40; ++j)
+        X[i][j] = Y[j][i] = (i * 37 + j * j * 91) & 255;
+    Magikarp2xX(40, 40, X, 40, n);
+    Magikarp2xY(40, 40, Y, n, 40);
+    for (int i = 0; i < 40; ++i)
+      for (int j = 0; j < HALF(n); ++j)
+        ASSERT_EQ(X[i][j], Y[j][i], "n=%d i=%d j=%d", n, i, j);
+  }
 }
 
 TEST(Magikarp2xY, testDecimateY) {
@@ -181,7 +241,7 @@ ppppppppppooononnnnnmmmmmmmmmmmmmmmmmmmmmnnnnnonooopppppppppp\n\
 ppppppoononnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnnonoopppppp\n\
 pppoononnmmmmmmmmmmmmmmmmmnnnnnnnnnmmmmmmmmmmmmmmmmmnnonooppp\n\
 poonnnnmmmmmmmmmmmnnnnoooppppqqqppppooonnnnmmmmmmmmmmmnnnnoop\n\
-oonnnnmmmmmmmmmnooppqqrrsstttttttttssrrqqppoonmmmmmmmmmnnnnoo\n\
+oonnnnmmmmmmmmmnooppqqqrsstttttttttssrqqqppoonmmmmmmmmmnnnnoo\n\
 onnnnmmmmmmmnnnoppqqsttuvvwwwwwwwwwvvuttsqqpponnnmmmmmmmnnnno\n\
 onnnmmmmmmmmnnoopqrsttuvwwxxyyyyyxxwwvuttsrqpoonnmmmmmmmmnnno\n\
 onnnmmmmmmmmnnoopqrsstuvwwxxyyyyyxxwwvutssrqpoonnmmmmmmmmnnno\n\
@@ -190,7 +250,7 @@ ooonnmmmmmmmmmmmnooooqqqrrrsssssssrrrqqqoooonmmmmmmmmmmmnnooo\n\
 pooonnnmmmmmmmmmmmmmnnnnopoopppppooponnnnmmmmmmmmmmmmmnnnooop\n\
 ppppoononnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnonoopppp\n\
 pppppppoonoonnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnoonooppppppp\n\
-pppppppppppoooooonnnnnnmmmmmmmmmmmmmmmnnnnnnoooooopppppppppqp\n\
+pppppppppppoooononnnnnnmmmmmmmmmmmmmmmnnnnnnonoooopppppppppqp\n\
 pqpppppppppppppppppoooooooooooooooooooooooppppppppppppppppprp",
                gc(bingblit(16, 61, G[0], 16, 61)));
   Magikarp2xY(32, 61, M[0], 32, 61);
@@ -210,7 +270,7 @@ ooonnmmmmmmmmmmmnoopoqqqrrsssssssssrrqqqopoonmmmmmmmmmmmnnooo\n\
 pooonnnmmmmmmmmmmmnmnnnoopoopppppoopoonnnmnmmmmmmmmmmmnnnooop\n\
 ppppoononnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnonoopppp\n\
 pppppppoonoonnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnoonooppppppp\n\
-pppppppppppoooooonnnnnnmmmmmmmmmmmmmmmnnnnnnooooooppppppppppp\n\
+pppppppppppoooooonnnnnnmmmmmmmmmmmmmmmnnnnnnoooooopppppppppqp\n\
 pqpppppppppppppppppoooooooooooooooooooooooppppppppppppppppprp",
                gc(bingblit(16, 61, M[0], 16, 61)));
 }
@@ -225,7 +285,7 @@ oppppppooonnnnnnnnnnooooppppprp\n\
 pppppooonnnnmmmmmmmnnnooopppppp\n\
 ppppooonnmmmmmmmmmmmmnnnooppppp\n\
 pppoonnmmmmmmmmmmmmmmmmnnnopppp\n\
-ppoonnmmmmmmmmmmmmmmmmmmnnooppp\n\
+ppoonnmmmmmmmmmmmmmmmmmmnnnoppp\n\
 ppoonnmmmmmmmnnnnmmmmmmmmnnoopp\n\
 ponnnmmmmmmnnnooonnnmmmmmmnnopp\n\
 ponnmmmmmnnooppppoonnmmmmmnnnop\n\
@@ -239,16 +299,16 @@ onmmmmnopstvwxyyyxwutronmmmmmno\n\
 onmmmmnopstvwxyyyxwtsrpnmmmmmno\n\
 onmmmmnoprtuvxxxxwvurqpnmmmmmno\n\
 onmmmmmnpqsuvwwwwvutrqonmmmmmno\n\
-onmmmmmnoqrstuvvvutrqponmmmmnoo\n\
+onmmmmmnoqrstuvvvttrqponmmmmnoo\n\
 onmmmmmnnoqrsttttssqponmmmmmnoo\n\
-oonmmmmmnooqrrrrrrqpoommmmmmnoo\n\
+oonmmmmmnooprrrrrrqpoommmmmmnoo\n\
 oonmmmmmmnnoppqqppoonnmmmmmnooo\n\
 poonnmmmmmnnoooooonnmmmmmmnnoop\n\
 poonnmmmmmmmnnnnnnnmmmmmmnnoopp\n\
 ppoonnmmmmmmmmmmmmmmmmmmmnooppp\n\
-pppoonnmmmmmmmmmmmmmmmmmnnooppp\n\
+ppponnnmmmmmmmmmmmmmmmmmnnooppp\n\
 ppppoonnmmmmmmmmmmmmmmnnooopppp\n\
-pppppoonnnmmmmmmmmmmnnnoooppppp\n\
+pppppoonnnmmmmmmmmmmnnnnooppppp\n\
 ppppppooonnnnnnnnnnnnoooopppppp\n\
 qpppppppoooonnnnnnnoooopppppprp\n\
 ppppppppppooooooooooopppppppppp",
@@ -285,7 +345,7 @@ pppoonnmmmmmmmmmmmmmmmmnnnooppp\n\
 ppppoonnnmmmmmmmmmmmmmnnooopppp\n\
 pppppoonnnnmmmmmmmmmnnnoooppppp\n\
 ppppppooonnnnnnnnnnnnoooopppppp\n\
-qpppppppoooonnnnnnnoooopppppprp\n\
+qpppppppoooonnnnnnnoooopppppprq\n\
 ppppppppppooooooooooopppppppppp",
                gc(bingblit(32, 61, M[0], 32, 31)));
   AbsoluteDifference(32, 31, D, 32, 31, G[0], 32, 61, M[0]);
@@ -310,17 +370,17 @@ onnmmmnopqsuvwwwwwutrponmmmmnno\n\
 onmmmmnopstvwxyyyxvusrpnmmmmmno\n\
 onmmmmnoprtvwxyyyxwtsrpnmmmmmno\n\
 onmmmmmooqstuvwwwvusrponmmmmnoo\n\
-oommmmmmnopqrsssssrqponmmmmmnoo\n\
-ponmmmmmmnnopoppooonnmmmmmmnoop\n\
+oommmmmmnopqrsssssqqponmmmmmnoo\n\
+ponmmmmmmnnnpoppooonnmmmmmmnoop\n\
 ppoonmmmmmmmmmmmmmmmmmmmmmnoppp\n\
-ppppoonmmmmmmmmmmmmmmmmmooopppp\n\
+ppppnonmmmmmmmmmmmmmmmmmooopppp\n\
 ppppppooonnnmmmmmmmnnnooopppppp\n\
 ppppppppppoooooooooooppppppppqp",
                gc(bingblit(32, 61, M[0], 16, 31)));
   EXPECT_STREQ(u"\n\
 ppppppppooooooooooooooopppppppp\n\
 pppppoonnnmmmmmmmmmmmnnnooppppp\n\
-pppoonnmmmmmmmmmmmmmmmmmnnooppp\n\
+ppponnnmmmmmmmmmmmmmmmmmnnnoppp\n\
 poonnmmmmmmmmnnnnnmmmmmmmmnnoop\n\
 oonnmmmmmnnoppqqqpponnmmmmmnnoo\n\
 onnmmmmnnoqrstttttsrqonnmmmmnno\n\
@@ -338,7 +398,7 @@ pppppppppoooooooooooooppppppppq",
   EXPECT_STREQ(u"\n\
         ☺   ☺☺☺☺☺☺    ☺        \n\
        ☺            ☺  ☺ ☺     \n\
-    ☺ ☺                    ☺   \n\
+      ☺                   ☺☺   \n\
  ☺  ☺                      ☺ ☺ \n\
 ☺☺              ☺ ☺☺          ☺\n\
         ☺☺           ☺ ☺   ☺ ☺ \n\
@@ -346,10 +406,10 @@ pppppppppoooooooooooooppppppppq",
          ☺ ☺   ☺  ☺ ☺  ☺☺      \n\
           ☺☺       ☺   ☺☺      \n\
        ☺  ☺        ☺ ☺      ☺☺ \n\
- ☺☺                          ☺ \n\
-☺  ☺     ☺ ☺☺   ☺           ☺ ☺\n\
+ ☺☺               ☺          ☺ \n\
+☺  ☺     ☺  ☺   ☺           ☺ ☺\n\
                             ☺  \n\
-   ☺ ☺                  ☺☺ ☺   \n\
+   ☺☺☺                  ☺☺ ☺   \n\
      ☺  ☺  ☺       ☺  ☺  ☺     \n\
          ☺           ☺       ☺☺",
                gc(bingblit(16, 31, D, 16, 31)));

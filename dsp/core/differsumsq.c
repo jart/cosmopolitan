@@ -18,6 +18,8 @@
 ╚─────────────────────────────────────────────────────────────────────────────*/
 #include "dsp/core/core.h"
 
+#define abi __target_clones("fma")
+
 /**
  * Computes Σ𝑥ᵢΣ𝑥ⱼΣ𝑥ₖΣ𝑥ₗΣ𝑥ₘΣ𝑥ₙ(δ₁𝑥ᵢ+δ₂𝑥ⱼ+δ₃𝑥ₖ+δ₄𝑥ₗ+δ₅𝑥ₘ+δ₆𝑥ₙ)² over 𝐿..𝐻
  *
@@ -31,7 +33,7 @@
  *
  * @see itu.int/rec/R-REC-BT.601/
  */
-double DifferSumSq(const double D[static 6], double L, double H) {
+abi double DifferSumSq(const double D[static 6], double L, double H) {
   double T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T2, T20, T21, T22,
       T23, T24, T25, T26, T27, T3, T4, T5, T6, T7, T8, T9;
   T2 = H * H, T3 = (H * H * H), T4 = (H * H * H * H), T5 = (H * H * H * H * H),

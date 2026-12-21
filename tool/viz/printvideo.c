@@ -247,7 +247,7 @@ struct CosmoAudio *ca_;
 static enum Blur blur_;
 static enum Sharp sharp_;
 static jmp_buf jb_, jbi_;
-static double pary_, parx_;
+static double cell_;  // height/width of output pixels being displayed
 static struct TtyIdent ti_;
 static struct YCbCr *ycbcr_;
 static bool emboss_, sobel_;
@@ -364,21 +364,40 @@ static void ComputeColoringSolution(void) {
             *kLightings[lighting_].vector);
 }
 
+/**
+ * Returns height divided by width of a single output pixel.
+ *
+ * Each terminal cell displays 2x2 pixels, so they have the same shape as
+ * the cell, which is usually about twice as tall as it is wide.
+ */
+static double GetCellAspectRatio(void) {
+  double ratio;
+  if (ShouldUseFrameBuffer())
+    return 1;
+  if (pf1_)
+    return 1;
+  if (pf2_)
+    return (266 / 64.) * (900 / 1600.);
+  if (wsize_.ws_xpixel && wsize_.ws_ypixel && wsize_.ws_row && wsize_.ws_col) {
+    ratio = (double)wsize_.ws_ypixel / wsize_.ws_row;
+    ratio /= (double)wsize_.ws_xpixel / wsize_.ws_col;
+    if (1 <= ratio && ratio <= 4)  // some terminals report nonsense
+      return ratio;
+  }
+  return 2;
+}
+
 static void DimensionDisplay(void) {
   size_t yn, xn;
   double ratio, height, width;
   do {
     resized_ = false;
     if (ShouldUseFrameBuffer()) {
-      pary_ = 1;
-      parx_ = 1;
       dh_ = fb0_.vscreen.yres;
       dw_ = fb0_.vscreen.xres;
       wsize_.ws_row = fb0_.vscreen.yres_virtual;
       wsize_.ws_col = fb0_.vscreen.xres_virtual;
     } else {
-      pary_ = 1;
-      parx_ = 1;
       wsize_.ws_row = 25;
       wsize_.ws_col = 80;
       wsize_ = (struct winsize){.ws_row = 40, .ws_col = 80};
@@ -387,16 +406,20 @@ static void DimensionDisplay(void) {
       dh_ = wsize_.ws_row * 2;
       dw_ = wsize_.ws_col * 2;
     }
+    // find largest size that fits display and has same shape as the video,
+    // noting that mpeg defines pixel aspect ratio as height over width
+    cell_ = GetCellAspectRatio();
     ratio = g1_->xn;
-    ratio /= g1_->yn;
-    height = dh_;
-    width = dw_;
-    height = MIN(height, height * ratio);
-    width = MIN(width, width * ratio);
-    yn = height;
-    xn = width;
-    yn = ROUNDDOWN(yn, 2);
-    xn = ROUNDDOWN(xn, 2);
+    ratio /= g1_->yn * plm_get_pixel_aspect_ratio(plm_);
+    width = MIN(dw_, dh_ * cell_ * ratio);
+    height = MIN(dh_, width / (cell_ * ratio));
+    // stretching a tiny bit looks better than having really thin black bars
+    if (height > dh_ * .95)
+      height = dh_;
+    if (width > dw_ * .95)
+      width = dw_;
+    yn = MAX(2, ROUNDDOWN(lround(height), 2));
+    xn = MAX(2, ROUNDDOWN(lround(width), 2));
     g2_ = resizegraphic(&graphic_[1], yn, xn);
     INFOF("%s 𝑑(%hu×%hu)×(%d,%d): 𝑔₁(%zu×%zu,r=%f) → 𝑔₂(%zu×%zu)",
           "DimensionDisplay", wsize_.ws_row, wsize_.ws_col, g1_->yn, g1_->xn,
@@ -670,8 +693,8 @@ static void RasterIt(void) {
     once = true;
   }
   WriteToFrameBuffer(fb0_.vscreen.yres_virtual, fb0_.vscreen.xres_virtual, buf,
-                     g2_->yn, g2_->xn, g2_->b, fb0_.vscreen.yres,
-                     fb0_.vscreen.xres);
+                     g2_->yn, g2_->xn, g2_->b, MIN(g2_->yn, fb0_.vscreen.yres),
+                     MIN(g2_->xn, fb0_.vscreen.xres));
   memcpy(fb0_.map, buf, fb0_.size);
 }
 
@@ -683,17 +706,10 @@ static void TranscodeVideo(plm_frame_t *pf) {
   t5 = 0;
 
   TIMEIT(t1, {
-    pary_ = 2;
-    if (pf1_)
-      pary_ = 1.;
-    if (pf2_)
-      pary_ = (266 / 64.) * (900 / 1600.);
-    pary_ *= plm_get_pixel_aspect_ratio(plm_);
-    YCbCr2RgbScale(g2_->yn, g2_->xn, g2_->b, pf->y.height, pf->y.width,
-                   (void *)pf->y.data, pf->cr.height, pf->cr.width,
-                   (void *)pf->cb.data, (void *)pf->cr.data, pf->y.height,
-                   pf->y.width, pf->cr.height, pf->cr.width, pf->height,
-                   pf->width, pary_, parx_, &ycbcr_);
+    YCbCr2RgbScale(ycbcr_, g2_->yn, g2_->xn, g2_->b, cell_, pf->height,
+                   pf->width, pf->y.height, pf->y.width, (void *)pf->y.data,
+                   pf->cr.height, pf->cr.width, (void *)pf->cb.data,
+                   (void *)pf->cr.data);
   });
   t2 = 0;
   t8 = 0;
@@ -1212,7 +1228,7 @@ static void RestoreTty(void) {
 }
 
 static void HandleSignals(void) {
-  if (resized_)
+  if (resized_ || cell_ != GetCellAspectRatio())
     RefreshDisplay();
 }
 

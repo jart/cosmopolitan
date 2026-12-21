@@ -27,7 +27,7 @@
 #include "libc/mem/mem.h"
 #include "libc/nexgen32e/x86feature.h"
 #include "libc/str/str.h"
-#include "libc/testlib/ezbench.h"
+#include "libc/testlib/benchmark.h"
 #include "libc/testlib/testlib.h"
 #include "libc/x/x.h"
 #include "tool/viz/lib/formatstringtable-testlib.h"
@@ -130,7 +130,7 @@ pqqqppponnmllllllllmnnnoppqqqqp\n\
 qqqppoommlllllllllllllmnoppqqqq\n\
 qqpponmllllllmmmmllllllmnoppqqq\n\
 qppponlllllmoqttspolllllmnoppqq\n\
-qpponmllllmosxzzyvqnllllmmoppqq\n\
+qpponmllllmosxzzzvqnllllmmoppqq\n\
 qpponmllllmorwyyyupnllllmmoppqq\n\
 qqpponllllllnprrqomlllllmnoppqq\n\
 qqpponnmlllllllllllllllmnnppqqq\n\
@@ -149,14 +149,9 @@ BENCH(magikarp, bench) { /* 30ms */
   signed char kMagikarp[16] = {-1, -3, 3, 17, 17, 3, -3, -1};
   unsigned char(*Me)[HDY][HDX] = gc(malloc((HDX + 1) * (HDY + 1)));
   unsigned char(*Mo)[HDY][HDX] = gc(malloc((HDX + 1) * (HDY + 1)));
-  if (X86_HAVE(AVX)) {
-    EZBENCH2("Decimate2xUint8x8", donothing,
-             cDecimate2xUint8x8((HDX * HDY - 16 - 8) / 2 / 8 * 8, (void *)Me,
-                                kMagikarp));
-  }
-  EZBENCH2("cDecimate2xUint8x8", donothing,
-           cDecimate2xUint8x8((HDX * HDY - 16 - 8) / 2 / 8 * 8, (void *)Me,
-                              kMagikarp));
-  EZBENCH2("Magikarp2xY", donothing, Magikarp2xY(HDY, HDX, *Me, HDY, HDX));
-  EZBENCH2("Magikarp2xX", donothing, Magikarp2xX(HDY, HDX, *Mo, HDY, HDX));
+  BENCHMARK(1000, 1,
+            cDecimate2xUint8x8((HDX * HDY - 16 - 8) / 2 / 8 * 8, (void *)Me,
+                               kMagikarp));
+  BENCHMARK(1000, 1, Magikarp2xY(HDY, HDX, *Me, HDY, HDX));
+  BENCHMARK(1000, 1, Magikarp2xX(HDY, HDX, *Mo, HDY, HDX));
 }

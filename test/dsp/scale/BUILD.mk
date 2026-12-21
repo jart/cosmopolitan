@@ -22,6 +22,7 @@ TEST_DSP_SCALE_CHECKS =					\
 TEST_DSP_SCALE_DIRECTDEPS =				\
 	DSP_CORE					\
 	DSP_SCALE					\
+	LIBC_CALLS					\
 	LIBC_FMT					\
 	LIBC_INTRIN					\
 	LIBC_LOG					\

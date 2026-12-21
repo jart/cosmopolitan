@@ -39,7 +39,7 @@ long unsharp(long cn, long yw, long xw, unsigned char img[cn][yw][xw], long yn,
   if (t && ix && iy) {
     iy += 2;
     ix += 2;
-    for (c = 0; c < 3; ++c) {
+    for (c = 0; c < cn; ++c) {
       for (y = 0; y < yn + 3; ++y) {
         if (y >= 3) {
           for (x = 0; x < xn; ++x) {

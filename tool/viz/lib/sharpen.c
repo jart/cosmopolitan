@@ -40,7 +40,7 @@ long sharpen(long cn, long yw, long xw, unsigned char p[cn][yw][xw], long yn,
     if (ta && iy && ix) {
       iy += 1;
       ix += 1;
-      for (c = 0; c < 3; ++c) {
+      for (c = 0; c < cn; ++c) {
         for (y = 0; y < yn + 3; ++y) {
           if (y >= 3) {
             for (x = 0; x < xn; ++x) {

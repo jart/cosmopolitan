@@ -26,6 +26,9 @@ void *MagikarpY(long, long, void *, long, long, const void *, long, long,
 void *GyaradosUint8(long, long, void *, long, long, const void *, long, long,
                     long, long, long, long, struct SamplingSolution *,
                     struct SamplingSolution *, bool);
+void *GyaradosRaw(long, long, void *, long, long, const void *, long, long,
+                  long, long, struct SamplingSolution *,
+                  struct SamplingSolution *, bool);
 void *GyaradosInt16(long, void *, long, const void *, long, long,
                     struct SamplingSolution *, bool);
 void *EzGyarados(long, long, long, void *, long, long, long, const void *, long,
