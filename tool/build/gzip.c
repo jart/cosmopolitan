@@ -47,6 +47,7 @@ FLAGS\n\
   -A    append mode\n\
   -x    exclusive mode\n\
   -k    keep input file\n\
+  -q    disable warnings\n\
   -0    disable compression\n\
   -1    fastest compression\n\
   -4    coolest compression\n\
@@ -60,6 +61,7 @@ FLAGS\n\
 
 bool opt_keep;
 bool opt_force;
+bool opt_quiet;
 char opt_level;
 bool opt_append;
 char opt_strategy;
@@ -80,13 +82,16 @@ char pathbuf[PATH_MAX];
 
 void GetOpts(int argc, char *argv[]) {
   int opt;
-  while ((opt = getopt(argc, argv, "?hfcdakxALFRHF0123456789")) != -1) {
+  while ((opt = getopt(argc, argv, "?hfcdakqxALFRHF0123456789")) != -1) {
     switch (opt) {
       case 'k':
         opt_keep = true;
         break;
       case 'f':
         opt_force = true;
+        break;
+      case 'q':
+        opt_quiet = true;
         break;
       case 'A':
         opt_append = true;
@@ -143,10 +148,12 @@ void Compress(const char *inpath) {
   if ((!inpath || opt_usestdout) && (!isatty(1) || opt_force)) {
     opt_usestdout = true;
   } else {
-    fputs(prog, stderr);
-    fputs(": compressed data not written to a terminal."
-          " Use -f to force compression.\n",
-          stderr);
+    if (!opt_quiet) {
+      fputs(prog, stderr);
+      fputs(": compressed data not written to a terminal."
+            " Use -f to force compression.\n",
+            stderr);
+    }
     exit(1);
   }
   if (inpath) {
@@ -176,42 +183,52 @@ void Compress(const char *inpath) {
     output = gzopen(outpath, openflags);
   }
   if (!output) {
-    fputs(outpath, stderr);
-    fputs(": gzopen() failed: ", stderr);
-    const char *s = _strerdoc(errno);
-    fputs(s ? s : "EUNKNOWN", stderr);
-    fputs("\n", stderr);
+    if (!opt_quiet) {
+      fputs(outpath, stderr);
+      fputs(": gzopen() failed: ", stderr);
+      const char *s = _strerdoc(errno);
+      fputs(s ? s : "EUNKNOWN", stderr);
+      fputs("\n", stderr);
+    }
     exit(1);
   }
   do {
     rc = fread(databuf, 1, sizeof(databuf), input);
     if (rc == -1) {
       errnum = 0;
-      fputs(inpath, stderr);
-      fputs(": read failed: ", stderr);
-      const char *s = _strerdoc(ferror(input));
-      fputs(s ? s : "EUNKNOWN", stderr);
-      fputs("\n", stderr);
+      if (!opt_quiet) {
+        fputs(inpath, stderr);
+        fputs(": read failed: ", stderr);
+        const char *s = _strerdoc(ferror(input));
+        fputs(s ? s : "EUNKNOWN", stderr);
+        fputs("\n", stderr);
+      }
       _Exit(1);
     }
     if (!gzwrite(output, databuf, rc)) {
-      fputs(outpath, stderr);
-      fputs(": gzwrite failed: ", stderr);
-      fputs(gzerror(output, &errnum), stderr);
-      fputs("\n", stderr);
+      if (!opt_quiet) {
+        fputs(outpath, stderr);
+        fputs(": gzwrite failed: ", stderr);
+        fputs(gzerror(output, &errnum), stderr);
+        fputs("\n", stderr);
+      }
       _Exit(1);
     }
   } while (rc == sizeof(databuf));
   if (closeme) {
     if (fclose(closeme)) {
-      fputs(inpath, stderr);
-      fputs(": close failed\n", stderr);
+      if (!opt_quiet) {
+        fputs(inpath, stderr);
+        fputs(": close failed\n", stderr);
+      }
       _Exit(1);
     }
   }
   if (gzclose(output)) {
-    fputs(outpath, stderr);
-    fputs(": gzclose failed\n", stderr);
+    if (!opt_quiet) {
+      fputs(outpath, stderr);
+      fputs(": gzclose failed\n", stderr);
+    }
     _Exit(1);
   }
   if (!opt_keep && !opt_usestdout && (opt_force || !access(inpath, W_OK))) {
@@ -234,11 +251,13 @@ void Decompress(const char *inpath) {
     input = gzdopen(0, "rb");
   }
   if (!input) {
-    fputs(inpath, stderr);
-    fputs(": gzopen() failed: ", stderr);
-    const char *s = _strerdoc(errno);
-    fputs(s ? s : "EUNKNOWN", stderr);
-    fputs("\n", stderr);
+    if (!opt_quiet) {
+      fputs(inpath, stderr);
+      fputs(": gzopen() failed: ", stderr);
+      const char *s = _strerdoc(errno);
+      fputs(s ? s : "EUNKNOWN", stderr);
+      fputs("\n", stderr);
+    }
     exit(1);
   }
   if (opt_usestdout) {
@@ -252,46 +271,58 @@ void Decompress(const char *inpath) {
     pathbuf[n - 3] = 0;
     outpath = pathbuf;
     if (!(output = closeme = fopen(outpath, opt_append ? "wa" : "wb"))) {
-      fputs(outpath, stderr);
-      fputs(": open failed: ", stderr);
-      const char *s = _strerdoc(errno);
-      fputs(s ? s : "EUNKNOWN", stderr);
-      fputs("\n", stderr);
+      if (!opt_quiet) {
+        fputs(outpath, stderr);
+        fputs(": open failed: ", stderr);
+        const char *s = _strerdoc(errno);
+        fputs(s ? s : "EUNKNOWN", stderr);
+        fputs("\n", stderr);
+      }
       _Exit(1);
     }
   } else {
-    fputs(inpath, stderr);
-    fputs(": needs to end with .gz unless -c is passed\n", stderr);
+    if (!opt_quiet) {
+      fputs(inpath, stderr);
+      fputs(": needs to end with .gz unless -c is passed\n", stderr);
+    }
     _Exit(1);
   }
   do {
     rc = gzread(input, databuf, sizeof(databuf));
     if (rc == -1) {
       errnum = 0;
-      fputs(inpath, stderr);
-      fputs(": gzread failed: ", stderr);
-      fputs(gzerror(input, &errnum), stderr);
-      fputs("\n", stderr);
+      if (!opt_quiet) {
+        fputs(inpath, stderr);
+        fputs(": gzread failed: ", stderr);
+        fputs(gzerror(input, &errnum), stderr);
+        fputs("\n", stderr);
+      }
       _Exit(1);
     }
     if (fwrite(databuf, rc, 1, output) != 1) {
-      fputs(outpath, stderr);
-      fputs(": write failed: ", stderr);
-      const char *s = _strerdoc(ferror(output));
-      fputs(s ? s : "EUNKNOWN", stderr);
-      fputs("\n", stderr);
+      if (!opt_quiet) {
+        fputs(outpath, stderr);
+        fputs(": write failed: ", stderr);
+        const char *s = _strerdoc(ferror(output));
+        fputs(s ? s : "EUNKNOWN", stderr);
+        fputs("\n", stderr);
+      }
       _Exit(1);
     }
   } while (rc == sizeof(databuf));
   if (gzclose(input)) {
-    fputs(inpath, stderr);
-    fputs(": gzclose failed\n", stderr);
+    if (!opt_quiet) {
+      fputs(inpath, stderr);
+      fputs(": gzclose failed\n", stderr);
+    }
     _Exit(1);
   }
   if (closeme) {
     if (fclose(closeme)) {
-      fputs(outpath, stderr);
-      fputs(": close failed\n", stderr);
+      if (!opt_quiet) {
+        fputs(outpath, stderr);
+        fputs(": close failed\n", stderr);
+      }
       _Exit(1);
     }
   }

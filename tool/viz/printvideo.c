@@ -1,7 +1,7 @@
 /*-*- mode:c;indent-tabs-mode:nil;c-basic-offset:2;tab-width:8;coding:utf-8 -*-│
 │ vi: set et ft=c ts=2 sts=2 sw=2 fenc=utf-8                               :vi │
 ╞══════════════════════════════════════════════════════════════════════════════╡
-│ Copyright 2020 Justine Alexandra Roberts Tunney                              │
+│ Copyright 2020 Justin Alexander Roberts Tunney                               │
 │                                                                              │
 │ Permission to use, copy, modify, and/or distribute this software for         │
 │ any purpose with or without fee is hereby granted, provided that the         │
@@ -680,7 +680,7 @@ static void RenderIt(void) {
     p += sprintf(p, "\e[%d;%dH %s %s ", lastrow_ - 2, 2,
                  program_invocation_name, "");
     p += sprintf(p, "\e[%d;%dH %s ", lastrow_ - 1, 2,
-                 "by justine tunney <jtunney@gmail.com>");
+                 "by justin tunney <jtunney@gmail.com>");
   }
   EndRender(p);
 }
