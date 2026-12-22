@@ -26,7 +26,7 @@
 
 #define DEF2ACTUAL(X)                   \
   if ((flags & X##_LINUX) == X##_LINUX) \
-    actual |= X##_LINUX;
+    actual |= X;
 
 pureconst int __linux2map(const int flags) {
   int actual = 0;
