@@ -14,7 +14,10 @@
 #define FE_UPWARD     0x0800
 #define FE_TOWARDZERO 0x0c00
 #define FE_DFL_ENV    ((const fenv_t *)-1)
-typedef void *fenv_t;
+typedef struct {
+  uint32_t __x87[7]; /* fnstenv */
+  uint32_t __mxcsr;
+} fenv_t;
 typedef uint16_t fexcept_t;
 
 #elif defined(__aarch64__)
