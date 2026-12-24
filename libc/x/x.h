@@ -13,7 +13,6 @@
 #define xstrdup       __xstrdup
 #define xstrndup      __xstrndup
 #define xstrmul       __xstrmul
-#define xinet_ntop    __xinet_ntop
 #define xunbinga      __xunbinga
 #define xunbing       __xunbing
 #define utf8to16      __utf8to16
@@ -63,8 +62,6 @@ char *xstrcat(const char *, ...) paramsnonnull((1)) nullterminated()
     returnspointerwithnoaliases dontthrow dontcallback __wur returnsnonnull;
 #define xstrcat(...) (xstrcat)(__VA_ARGS__, NULL)
 char *xstrmul(const char *, size_t) paramsnonnull((1))
-    returnspointerwithnoaliases dontthrow dontcallback __wur returnsnonnull;
-char *xinet_ntop(int, const void *) paramsnonnull()
     returnspointerwithnoaliases dontthrow dontcallback __wur returnsnonnull;
 void *xunbinga(size_t, const char16_t *)
     attributeallocalign((1)) returnspointerwithnoaliases dontthrow dontcallback
