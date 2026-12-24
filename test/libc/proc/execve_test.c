@@ -67,6 +67,13 @@ void SetUp(void) {
     ASSERT_STREQ(buf, __argv[3]);
     exit(0);
   }
+  if (__argc == 2 && !strcmp(__argv[1], "exec")) {
+    execl(GetProgramExecutableName(), "self.exe", "exit", NULL);
+    _Exit(127);
+  }
+  if (__argc == 2 && !strcmp(__argv[1], "exit")) {
+    exit(42);
+  }
   if (IsLinux()) {
     if (!__is_linux_2_6_23()) {
       o_cloexec = 0;
@@ -109,6 +116,17 @@ TEST(execve, APEwithZipos) {
   kprintf("execve failed: %m\n");
   EXITS(42);
   free(zipread);
+}
+
+// cmd.exe can't adopt the new process, so execve() needs to linger
+TEST(execve, parentIsNotCosmo) {
+  if (!IsWindows())
+    return;
+  testlib_extract(GetProgramExecutableName(), "self.exe", 0755);
+  SPAWN(vfork);
+  execl("/c/Windows/System32/cmd.exe", "cmd", "/c", "self.exe", "exec", NULL);
+  kprintf("execve failed: %m\n");
+  EXITS(42);
 }
 
 TEST(execve, elf) {
