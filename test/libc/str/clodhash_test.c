@@ -86,11 +86,11 @@ TEST(clodhash, allLengths) {
 // can't read into the next page unless the string actually goes there
 TEST(clodhash, pageBoundary) {
   int gran = sysconf(_SC_GRANSIZE);
-  char *map = mmap(0, gran * 2, PROT_READ | PROT_WRITE,
+  char *map = mmap(0, gran * 3, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   ASSERT_NE(MAP_FAILED, map);
-  ASSERT_SYS(0, 0, mprotect(map + gran, gran, PROT_NONE));
-  char *end = map + gran;
+  ASSERT_SYS(0, 0, mprotect(map + gran * 2, gran, PROT_NONE));
+  char *end = map + gran * 2;
   for (int n = 0; n < 100; ++n) {
     char want[100];
     fill(want, n);
@@ -108,7 +108,7 @@ TEST(clodhash, pageBoundary) {
       ASSERT_EQ(h, clodhash(s));
     }
   }
-  ASSERT_SYS(0, 0, munmap(map, gran * 2));
+  ASSERT_SYS(0, 0, munmap(map, gran * 3));
 }
 
 // these values must be the same on every os, architecture, and cpu
@@ -161,11 +161,11 @@ TEST(clodhash_bytes, allNuls) {
 
 TEST(clodhash_bytes, pageBoundary) {
   int gran = sysconf(_SC_GRANSIZE);
-  char *map = mmap(0, gran * 2, PROT_READ | PROT_WRITE,
+  char *map = mmap(0, gran * 3, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   ASSERT_NE(MAP_FAILED, map);
-  ASSERT_SYS(0, 0, mprotect(map + gran, gran, PROT_NONE));
-  char *end = map + gran;
+  ASSERT_SYS(0, 0, mprotect(map + gran * 2, gran, PROT_NONE));
+  char *end = map + gran * 2;
   for (int n = 0; n < 100; ++n) {
     char want[100];
     fill(want, n);
@@ -183,7 +183,7 @@ TEST(clodhash_bytes, pageBoundary) {
       ASSERT_EQ(h, clodhash_bytes(s, n));
     }
   }
-  ASSERT_SYS(0, 0, munmap(map, gran * 2));
+  ASSERT_SYS(0, 0, munmap(map, gran * 3));
 }
 
 BENCH(clodhash, bench) {
