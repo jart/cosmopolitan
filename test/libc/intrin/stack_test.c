@@ -19,6 +19,7 @@
 #include "libc/assert.h"
 #include "libc/calls/calls.h"
 #include "libc/calls/syscall-sysv.internal.h"
+#include "libc/calls/syscall_support-sysv.internal.h"
 #include "libc/cosmo.h"
 #include "libc/dce.h"
 #include "libc/errno.h"
@@ -38,7 +39,7 @@ bool occupied(void *addr) {
   int olde = errno;
   char *want = (char *)((uintptr_t)addr & -__pagesize);
   char *got = __sys_mmap(want, __pagesize, PROT_READ | PROT_WRITE,
-                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0, 0);
+                         __linux2map(MAP_PRIVATE | MAP_ANONYMOUS), -1, 0, 0);
   if (got == MAP_FAILED) {
     unassert(errno == (IsFreebsd() ? EINVAL : EEXIST));
     errno = olde;
