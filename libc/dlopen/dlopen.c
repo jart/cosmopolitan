@@ -20,6 +20,7 @@
 #include "libc/atomic.h"
 #include "libc/calls/blockcancel.internal.h"
 #include "libc/calls/calls.h"
+#include "libc/calls/struct/rseq.h"
 #include "libc/calls/struct/sigset.internal.h"
 #include "libc/calls/struct/stat.h"
 #include "libc/calls/struct/timespec.h"
@@ -772,6 +773,15 @@ dontinstrument void __tls_foreign_publish(void *tp) {
   }
 }
 
+// tells kernel to stop updating rseq memory of the current thread
+//
+// this must happen before a tib is freed by a thread that's still running
+// since otherwise the kernel could write to memory that's been reused
+dontinstrument static void foreign_unregister_rseq(struct CosmoTib *tib) {
+  if (IsLinux())
+    sys_rseq(tib->tib_rseq, 32, RSEQ_FLAG_UNREGISTER, RSEQ_SIG);
+}
+
 // called by libc/sysv/tlsasm.S when a thread has nothing in its slot
 //
 // this happens when foreign code creates a thread which calls into us,
@@ -810,6 +820,11 @@ dontinstrument char *__tls_foreign_slow(void) {
   tp = (char *)__adj_tls(tib);
   __tls_foreign_publish(tp);
 
+  // malloc() needs this. glibc doesn't register its own rseq memory when
+  // it sees we've already done so for the main thread
+  if (IsLinux())
+    sys_rseq(tib->tib_rseq, 32, 0, RSEQ_SIG);
+
   // ask system libc to call foreign_thread_exit() when thread exits.
   // apple's key is set by __tls_foreign_publish() and its destructor
   // was registered by __enable_tls()
@@ -830,6 +845,7 @@ dontinstrument static void foreign_thread_exit(void *tp) {
     return;
   __tls_foreign_publish(tp);
   __cxa_thread_finalize();
+  foreign_unregister_rseq(tib);
   __tls_foreign_publish(0);
   _freetls_foreign(tib);  // mustn't touch tls after this
 }
@@ -855,6 +871,7 @@ dontinstrument static void foreign_tls_enable(void *tp) {
   __foreign.has_key =
       !__foreign.pthread_key_create(&__foreign.key, foreign_thread_exit);
   *__foreign.tib_slot = tp;
+  __isthreaded = 2;  // foreign code can create threads w/o us knowing
   __atomic_store_n(&__tls_foreign, TLS_FOREIGN_SLOT, __ATOMIC_RELEASE);
 }
 
@@ -874,6 +891,7 @@ static void foreign_tls_silicon(void) {
   uintptr_t tsd = (uintptr_t)__tls_read_tpidrro() & -8;
   if (tsd && *(char **)(tsd + __tls_index) == tp)
     mode = TLS_FOREIGN_TSD;
+  __isthreaded = 2;  // foreign code can create threads w/o us knowing
   __atomic_store_n(&__tls_foreign, mode, __ATOMIC_RELEASE);
 }
 
@@ -953,6 +971,7 @@ dontinstrument static void *ForeignThreadMain(void *arg) {
   asm volatile("mov\tx28,%0" : /* no outputs */ : "r"(wt->tls));
 #endif
   __tls_foreign_publish(wt->tls);
+  char *tls = wt->tls;
   atomic_int *ctid = wt->ctid;
   int tid = sys_gettid();
   atomic_store_explicit(ctid, tid, memory_order_relaxed);
@@ -960,6 +979,7 @@ dontinstrument static void *ForeignThreadMain(void *arg) {
   foreign_futex_wake(wt->ptid, false);  // see __dlopen_clone()
   __stack_call(wt->arg, tid, 0, 0, wt->func, wt->sp);
   // our tib may be freed once ctid is zero, so stop using it first
+  foreign_unregister_rseq(FOREIGN_TIB(tls));
   __tls_foreign_publish(0);
   atomic_store_explicit(ctid, 0, memory_order_release);
   foreign_futex_wake(ctid, true);  // see pthread_timedjoin_np()

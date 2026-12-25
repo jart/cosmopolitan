@@ -21,6 +21,7 @@
 #include "libc/dlopen/dlfcn.h"
 #include "libc/errno.h"
 #include "libc/intrin/atomic.h"
+#include "libc/macros.h"
 #include "libc/mem/mem.h"
 #include "libc/runtime/runtime.h"
 #include "libc/stdio/stdio.h"
@@ -61,6 +62,24 @@ __asm__(".text\n"
 #define foreign_thread_shim foreign_thread_main
 #endif
 
+// lots of threads share the heap here, and if malloc() gets corrupted
+// then two of them might think that they own the same memory
+const char *torture_malloc(void) {
+  long *p[16] = {0};
+  for (int i = 0; i < 1000; ++i) {
+    long **q = &p[i % ARRAYLEN(p)];
+    if (*q && **q != (long)q)
+      return "malloc corruption";
+    free(*q);
+    if (!(*q = malloc(i % 2 ? 16 + i % 200 : 300 + i * 3)))
+      return "torture malloc";
+    **q = (long)q;
+  }
+  for (int i = 0; i < ARRAYLEN(p); ++i)
+    free(p[i]);
+  return 0;
+}
+
 void *foreign_thread_main(void *arg) {
   struct CosmoTib *tib = __get_tls();
   if (tib->tib_self != tib)
@@ -81,6 +100,9 @@ void *foreign_thread_main(void *arg) {
   if (strcmp(p, "hello 42"))
     return "snprintf";
   free(p);
+  const char *err = torture_malloc();
+  if (err)
+    return (void *)err;
   // same thread again should get the same tib
   if (__get_tls() != tib)
     return "stable";
