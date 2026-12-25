@@ -151,6 +151,17 @@ TEST(lrintf, test) {
   EXPECT_EQ(2, _lrintf(2.5));
 }
 
+TEST(lrintl, test) {
+  EXPECT_EQ(-2, _lrintl(-2.5));
+  EXPECT_EQ(-2, _lrintl(-1.5));
+  EXPECT_EQ(0, _lrintl(-.5));
+  EXPECT_EQ(0, _lrintl(-.4));
+  EXPECT_EQ(0, _lrintl(.4));
+  EXPECT_EQ(0, _lrintl(.5));
+  EXPECT_EQ(2, _lrintl(1.5));
+  EXPECT_EQ(2, _lrintl(2.5));
+}
+
 TEST(rintf, test) {
   EXPECT_STREQ("-2", gc(xdtoa(rintf(-2.5))));
   EXPECT_STREQ("-2", gc(xdtoa(rintf(-1.5))));
