@@ -15,8 +15,20 @@
 #define FE_TOWARDZERO 0x0c00
 #define FE_DFL_ENV    ((const fenv_t *)-1)
 typedef struct {
-  uint32_t __x87[7]; /* fnstenv */
-  uint32_t __mxcsr;
+  unsigned short __control_word;
+  unsigned short __unused1;
+  unsigned short __status_word;
+  unsigned short __unused2;
+  unsigned short __tags;
+  unsigned short __unused3;
+  unsigned int __eip;
+  unsigned short __cs_selector;
+  unsigned int __opcode : 11;
+  unsigned int __unused4 : 5;
+  unsigned int __data_offset;
+  unsigned short __data_selector;
+  unsigned short __unused5;
+  unsigned int __mxcsr;
 } fenv_t;
 typedef uint16_t fexcept_t;
 
@@ -32,7 +44,10 @@ typedef uint16_t fexcept_t;
 #define FE_UPWARD     0x400000
 #define FE_TOWARDZERO 0xc00000
 #define FE_DFL_ENV    ((const fenv_t *)-1)
-typedef void *fenv_t;
+typedef struct {
+  unsigned int __fpcr;
+  unsigned int __fpsr;
+} fenv_t;
 typedef uint32_t fexcept_t;
 
 #elif defined(__powerpc64__)
