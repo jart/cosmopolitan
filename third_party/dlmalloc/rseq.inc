@@ -41,6 +41,7 @@ static struct {
 alignas(CACHELINE) static struct {
   _Atomic(struct Slab *) slabs;
   _Atomic(size_t) max;
+  _Atomic(struct Chunk *) strays; // freed by threads without rseq
 } rseq = {
   .max = 65536, // slabs (pages)
 };
@@ -178,6 +179,53 @@ static inline struct Chunk *pop_chunk(unsigned char flindex) {
   return chunk;
 }
 
+// returns true if the kernel restarts our critical sections
+//
+// having rseq is a property of threads, not processes. those created by
+// foreign code (see cosmo_dlopen) aren't registered, so their cpu_id is
+// negative and cpu_id_start is always zero. if they used push_chunk() or
+// pop_chunk() then they'd all be racing each other on cpu 0's freelists
+static inline bool is_rseq_thread(void) {
+  return __get_rseq()->cpu_id >= 0;
+}
+
+// frees chunk from any thread
+static inline void release_chunk(struct Chunk *chunk) {
+  if (LIKELY(is_rseq_thread())) {
+    push_chunk(chunk, chunk->flindex);
+  } else {
+    struct Chunk *next = atomic_load_explicit(&rseq.strays, memory_order_relaxed);
+    do {
+      chunk->next = next;
+    } while (!atomic_compare_exchange_weak_explicit(&rseq.strays, &next, chunk,
+                                                    memory_order_release,
+                                                    memory_order_relaxed));
+  }
+}
+
+// moves chunks freed by threads without rseq to this cpu's freelists
+//
+// taking the whole list at once is what makes this safe from aba issues
+static bool adopt_strays(void) {
+  if (!atomic_load_explicit(&rseq.strays, memory_order_relaxed))
+    return false;
+  struct Chunk *next, *chunk;
+  chunk = atomic_exchange_explicit(&rseq.strays, 0, memory_order_acquire);
+  if (!chunk)
+    return false;
+  for (; chunk; chunk = next) {
+    next = chunk->next;
+    push_chunk(chunk, chunk->flindex);
+  }
+  return true;
+}
+
+// slabs can only be unmapped if no other thread could be using them.
+// pthread_orphan_np() doesn't know about threads foreign code creates
+static bool can_trim_slabs(void) {
+  return !__tls_foreign && is_rseq_thread() && pthread_orphan_np();
+}
+
 static bool is_slab_used(struct Slab *slab) {
   char *p = slab->memory;
   char *e = slab->memory + SLAB_SIZE - sizeof(struct Slab);
@@ -194,6 +242,9 @@ static bool is_slab_used(struct Slab *slab) {
 }
 
 static int trim_slabs(void) {
+
+  // ensure every free chunk is on a freelist
+  adopt_strays();
 
   // pluck unused slabs
   struct Slab *freed = 0;
@@ -248,6 +299,10 @@ static int trim_slabs(void) {
 
 static void *dlmalloc_rseq_populate(size_t n) {
 
+  // reuse memory before asking for more
+  if (adopt_strays())
+    return TRY_AGAIN;
+
   // makes it possible to limit the growth of untrimmable rseq memory
   //
   // this may be tuned using `export COSMOPOLITAN_M_RSEQ_MAX=x` since
@@ -271,7 +326,7 @@ static void *dlmalloc_rseq_populate(size_t n) {
                                               memory_order_relaxed,
                                               memory_order_relaxed)) {
       if (max == 1)
-        if (pthread_orphan_np())
+        if (can_trim_slabs())
           trim_slabs();
       break;
     }
@@ -331,7 +386,7 @@ static inline void *dlmalloc_rseq_actual(size_t n) {
 }
 
 static void *dlmalloc_rseq(size_t n) {
-  if (LIKELY(n <= CHUNK_MAX))
+  if (LIKELY(n <= CHUNK_MAX) && LIKELY(is_rseq_thread()))
     return dlmalloc_rseq_actual(n);
   return dlmalloc_threaded(n);
 }
@@ -344,7 +399,7 @@ static void dlfree_rseq(void *ptr) {
   if (LIKELY(ptr)) {
     struct Chunk *chunk = get_chunk(ptr);
     if (LIKELY(chunk->next == ALLOCATED)) {
-      push_chunk(chunk, chunk->flindex);
+      release_chunk(chunk);
     } else {
       dlfree_threaded(ptr);
     }
@@ -365,7 +420,7 @@ static void *dlcalloc_rseq(size_t n_elements, size_t elem_size) {
   size_t n;
   if (UNLIKELY(ckd_mul(&n, n_elements, elem_size)))
     n = MAX_SIZE_T;
-  if (UNLIKELY(n > CHUNK_MAX))
+  if (UNLIKELY(n > CHUNK_MAX) || UNLIKELY(!is_rseq_thread()))
     return dlcalloc_threaded(n_elements, elem_size);
   if (UNLIKELY(!(p = dlmalloc_rseq_actual(n))))
     return 0;
@@ -392,7 +447,7 @@ static void *dlrealloc_rseq(void *ptr, size_t n) {
   if (UNLIKELY(!(ptr2 = dlmalloc(n))))
     return 0;
   memcpy(ptr2, ptr, kSizes[chunk->flindex]);
-  push_chunk(chunk, chunk->flindex);
+  release_chunk(chunk);
   return ptr2;
 }
 
@@ -466,7 +521,7 @@ static struct mallinfo dlmallinfo_rseq(void) {
 // rseq trimming is supported when a single posix thread exists
 static int dlmalloc_trim_rseq(size_t pad) {
   int actually_released_memory = 0;
-  if (pthread_orphan_np())
+  if (can_trim_slabs())
     actually_released_memory |= trim_slabs();
   actually_released_memory |= dlmalloc_trim_threaded(pad);
   return actually_released_memory;

@@ -56,6 +56,7 @@
 #include "libc/thread/itimer.h"
 #include "libc/thread/posixthread.internal.h"
 #include "libc/thread/thread.h"
+#include "libc/thread/tls.h"
 #include "third_party/dlmalloc/dlmalloc.h"
 #include "third_party/tz/lock.h"
 
@@ -318,6 +319,11 @@ int fork(void) {
 
     // run user fork callbacks
     fork_child(ppid_win32, ppid_cosmo);
+
+    // foreign code can create threads without telling us, so we always
+    // need locks once cosmo_dlopen() has been used
+    if (__tls_foreign)
+      __isthreaded = 2;
 
     // free threads
     if (_weaken(_pthread_free)) {

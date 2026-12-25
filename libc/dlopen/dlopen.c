@@ -41,6 +41,7 @@
 #include "libc/intrin/dll.h"
 #include "libc/intrin/kprintf.h"
 #include "libc/intrin/strace.h"
+#include "libc/intrin/weaken.h"
 #include "libc/limits.h"
 #include "libc/mem/mem.h"
 #include "libc/nt/dll.h"
@@ -65,6 +66,7 @@
 #include "libc/thread/pt.internal.h"
 #include "libc/thread/thread.h"
 #include "libc/thread/tls.h"
+#include "third_party/nsync/wait_s.internal.h"
 
 /**
  * @fileoverview Cosmopolitan Dynamic Linker.
@@ -830,6 +832,17 @@ dontinstrument static void foreign_thread_exit(void *tp) {
     return;
   __tls_foreign_publish(tp);
   __cxa_thread_finalize();
+  // reclaim what _pthread_free() would, except for tib_malloc, because
+  // it's borrowed from the main thread. __cxa_thread_finalize() leaves
+  // this behind if key destructors kept on setting keys
+  free(tib->tib_keys_dynamic);
+  tib->tib_keys_dynamic = 0;
+  // this needs to go last since free() might need to wait on a lock
+  if (tib->tib_nsync) {
+    if (_weaken(nsync_waiter_destroy_))
+      _weaken(nsync_waiter_destroy_)(tib->tib_nsync);
+    tib->tib_nsync = 0;
+  }
   __tls_foreign_publish(0);
   _freetls_foreign(tib);  // mustn't touch tls after this
 }
@@ -855,6 +868,7 @@ dontinstrument static void foreign_tls_enable(void *tp) {
   __foreign.has_key =
       !__foreign.pthread_key_create(&__foreign.key, foreign_thread_exit);
   *__foreign.tib_slot = tp;
+  __isthreaded = 2;  // foreign code can now make threads w/o telling us
   __atomic_store_n(&__tls_foreign, TLS_FOREIGN_SLOT, __ATOMIC_RELEASE);
 }
 
@@ -874,6 +888,7 @@ static void foreign_tls_silicon(void) {
   uintptr_t tsd = (uintptr_t)__tls_read_tpidrro() & -8;
   if (tsd && *(char **)(tsd + __tls_index) == tp)
     mode = TLS_FOREIGN_TSD;
+  __isthreaded = 2;  // foreign code can now make threads w/o telling us
   __atomic_store_n(&__tls_foreign, mode, __ATOMIC_RELEASE);
 }
 

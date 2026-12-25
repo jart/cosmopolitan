@@ -135,6 +135,84 @@ TEST(foreign_tls, manyThreads) {
   ASSERT_EQ(calls + N, dtor_calls);
 }
 
+#define CHURN_THREADS 8
+#define CHURN_ROUNDS  2000
+#define CHURN_SLOTS   64
+
+_Atomic(char *) churn_slots[CHURN_SLOTS];
+
+// checks memory is exclusively ours, then frees it
+static bool churn_free(char *p) {
+  if (!p)
+    return true;
+  for (int i = 1; i < 100; ++i)
+    if (p[i] != p[0])
+      return false;
+  free(p);
+  return true;
+}
+
+void *churn_thread_main(void *arg) {
+  for (int i = 0; i < CHURN_ROUNDS; ++i) {
+    char *p;
+    if (!(p = malloc(100)))
+      return "malloc";
+    memset(p, i, 100);
+    // threads usually end up freeing memory another thread allocated
+    if (!churn_free(atomic_exchange(&churn_slots[i % CHURN_SLOTS], p)))
+      return "corruption";
+  }
+  return 0;
+}
+
+// foreign threads don't have rseq so malloc() can't use percpu freelists
+TEST(foreign_tls, mallocChurn) {
+  if (!libc || !__tls_foreign)
+    return;
+  void *res;
+  unsigned long th[CHURN_THREADS];
+  for (int i = 0; i < CHURN_THREADS; ++i)
+    ASSERT_EQ(0, foreign_pthread_create(&th[i], 0, churn_thread_main, 0));
+  ASSERT_EQ(NULL, churn_thread_main(0));  // this thread does have rseq
+  for (int i = 0; i < CHURN_THREADS; ++i) {
+    ASSERT_EQ(0, foreign_pthread_join(th[i], &res));
+    ASSERT_EQ(NULL, res);
+  }
+  for (int i = 0; i < CHURN_SLOTS; ++i)
+    ASSERT_TRUE(churn_free(atomic_exchange(&churn_slots[i], 0)));
+}
+
+pthread_key_t stubborn_key;
+
+// keeps setting its key until pthread gives up on calling us
+void stubborn_key_dtor(void *arg) {
+  pthread_setspecific(stubborn_key, arg);
+}
+
+void *stubborn_thread_main(void *arg) {
+  if (pthread_setspecific(stubborn_key, "hi"))
+    return "pthread_setspecific";
+  return 0;
+}
+
+// leak detector checks that tib_keys_dynamic is always freed
+TEST(foreign_tls, stubbornKeyDestructor) {
+  if (!libc || !__tls_foreign)
+    return;
+  void *res;
+  unsigned long th;
+  pthread_key_t keys[PTHREAD_KEYS_FAST + 1];
+  // use up the keys which don't need dynamic memory
+  for (int i = 0; i < PTHREAD_KEYS_FAST + 1; ++i)
+    ASSERT_EQ(0, pthread_key_create(&keys[i], stubborn_key_dtor));
+  stubborn_key = keys[PTHREAD_KEYS_FAST];
+  ASSERT_EQ(0, foreign_pthread_create(&th, 0, stubborn_thread_main, 0));
+  ASSERT_EQ(0, foreign_pthread_join(th, &res));
+  ASSERT_EQ(NULL, res);
+  for (int i = 0; i < PTHREAD_KEYS_FAST + 1; ++i)
+    ASSERT_EQ(0, pthread_key_delete(keys[i]));
+}
+
 void *cosmo_thread_main(void *arg) {
   errno = 123;
   return (void *)(long)errno;
