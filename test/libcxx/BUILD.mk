@@ -45,8 +45,9 @@ o/$(MODE)/test/libcxx/%.dbg:				\
 
 o/$(MODE)/test/libcxx/eh_test.dbg: private LDFLAGS += --eh-frame-hdr
 
+# unveil() must block truncate() on Linux 6.1 and older (Landlock ABI < 3)
 o/$(MODE)/test/libcxx/filesystem_test.runs:		\
-		private .PLEDGE = tmppath
+		private .SANDBOXED = 0  # for std::filesystem::resize_file()
 
 $(TEST_LIBCXX_OBJS): private OVERRIDE_CXXFLAGS += -fexceptions -frtti
 
