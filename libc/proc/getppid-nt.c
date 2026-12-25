@@ -79,10 +79,9 @@ textwindows int sys_getppid_nt(void) {
   return sys_getppid_nt_ntdll();
 }
 
+// returns win32 pid of parent, or zero if parent isn't a cosmo process
 textwindows int sys_getppid_nt_win32(void) {
-  if (__get_pib()->ppid_win32)
-    return __get_pib()->ppid_win32;
-  return sys_getppid_nt_ntdll();
+  return __get_pib()->ppid_win32;
 }
 
 textwindows void sys_getppid_nt_wipe(int win32, int cosmo) {
