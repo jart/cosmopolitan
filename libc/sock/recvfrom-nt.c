@@ -62,6 +62,18 @@ textwindows ssize_t sys_recvfrom_nt(int fd, const struct iovec *iov,
   if (flags & ~(_MSG_DONTWAIT | _MSG_OOB | _MSG_PEEK))
     return einval();
 
+  if (iovlen) {
+    if (kisdangerous(iov))
+      return efault();
+    while (iovlen && !iov[0].iov_len)
+      iov++, iovlen--;
+    if (!iovlen)
+      return 0;
+    for (int i = 0; i < iovlen; ++i)
+      if (kisdangerous(iov[i].iov_base))
+        return efault();
+  }
+
   ssize_t rc;
   struct Fd *f = __get_pib()->fds.p + fd;
   sigset_t waitmask = __sig_block();

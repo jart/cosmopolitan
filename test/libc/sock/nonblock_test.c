@@ -64,6 +64,9 @@ TEST(O_NONBLOCK_, canBeSetBySocket_toMakeListenNonBlocking) {
     ASSERT_SYS(0, 4, fd);
     break;
   }
+  ASSERT_SYS(0, 0, send(4, NULL, 0, 0));
+  ASSERT_SYS(0, 0, sendto(4, NULL, 0, 0, 0, 0));
+  ASSERT_SYS(0, 0, send(4, "hello", 0, 0));
   ASSERT_SYS(0, 5, send(4, "hello", 5, 0));
   EXPECT_EQ(0, pthread_spin_unlock(phaser + 1));
   EXPECT_SYS(0, 0, close(4));

@@ -61,13 +61,17 @@ textwindows ssize_t sys_recv_nt(int fd, const struct iovec *iov, size_t iovlen,
   if (flags & ~(_MSG_DONTWAIT | _MSG_OOB | _MSG_PEEK | _MSG_WAITALL))
     return einval();
 
-  if (iovlen) {
-    if (kisdangerous(iov))
+  if (!iovlen)
+    return 0;
+  if (kisdangerous(iov))
+    return efault();
+  while (iovlen && !iov[0].iov_len)
+    iov++, iovlen--;
+  if (!iovlen)
+    return 0;
+  for (int i = 0; i < iovlen; ++i)
+    if (iov[i].iov_len && kisdangerous(iov[i].iov_base))
       return efault();
-    for (int i = 0; i < iovlen; ++i)
-      if (iov[i].iov_len && kisdangerous(iov[i].iov_base))
-        return efault();
-  }
 
   ssize_t rc;
   struct Fd *f = __get_pib()->fds.p + fd;
