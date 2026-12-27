@@ -29,19 +29,23 @@
 	.macro	define_tls_getter name:req reg64:req reg32:req section:req
 	.section \section,"ax",@progbits
 	.align	16
-\name:	testb	$1,__tls_foreign(%rip)
+\name:	pushf
+	testb	$1,__tls_foreign(%rip)
 	jnz	2f
 	mov	__hostos(%rip),%\reg32
 	test	$_HOSTWINDOWS|_HOSTXNU,%\reg32
 	jnz	1f
 	mov	%fs:0x30,%\reg64 // Linux, FreeBSD, OpenBSD, NetBSD
+	popf
 	ret
 1:	test	$_HOSTWINDOWS,%\reg32
 	jnz	1f
 	mov	%gs:0x30,%\reg64 // XNU
+	popf
 	ret
 1:	mov	__tls_index(%rip),%\reg32	// Windows
 	mov	%gs:0x1480(,%\reg64,8),%\reg64	// Hooray!
+	popf
 	ret
 //	cosmo_dlopen() gave %fs to the system libc. threads made by our
 //	clone() still have their tib in %fs (with self pointers at 0x00
@@ -53,10 +57,12 @@
 	mov	%fs:(%\reg64),%\reg64
 	test	%\reg64,%\reg64
 	jz	4f
-3:	ret
+3:	popf
+	ret
 4:	sub	$8,%rsp				// thread made by foreign code
 	call	__get_tls_slow
 	pop	%\reg64
+	popf
 	ret
 	.endfn	\name,globl
 	.endm
@@ -80,25 +86,30 @@
 	.macro	define_tls_adder name:req reg64:req tmp64:req tmp32:req
 	.section .privileged.\name,"ax",@progbits
 	.align	16
-\name:	testb	$1,__tls_foreign(%rip)
+\name:	pushf
+	testb	$1,__tls_foreign(%rip)
 	jnz	2f
 	testb	$_HOSTWINDOWS|_HOSTXNU,__hostos(%rip)
 	jnz	1f
 	add	%fs:0x30,%\reg64 // Linux, FreeBSD, OpenBSD, NetBSD
+	popf
 	ret
 1:	testb	$_HOSTWINDOWS,__hostos(%rip)
 	jnz	1f
 	add	%gs:0x30,%\reg64 // XNU
+	popf
 	ret
 1:	push	%\tmp64
 	mov	__tls_index(%rip),%\tmp32	// Windows
 	add	%gs:0x1480(,%\tmp64,8),%\reg64	// Hooray!
 	pop	%\tmp64
+	popf
 	ret
 2:	push	%\tmp64			// foreign libc owns %fs
 	call	__get_tls_\tmp64
 	add	%\tmp64,%\reg64
 	pop	%\tmp64
+	popf
 	ret
 	.endfn	\name,globl
 	.endm
