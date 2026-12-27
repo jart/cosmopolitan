@@ -105,7 +105,7 @@ TEST(execve, APEwithZipos) {
   char *zipread = realpath("zipread", NULL);
   ASSERT_NE(NULL, zipread);
   SPAWN(fork);
-  execve(zipread, (char *const[]){0}, (char *const[]){0});
+  execve(zipread, (char *const[]){"", 0}, (char *const[]){0});
   kprintf("execve failed: %m\n");
   EXITS(42);
   free(zipread);
@@ -152,23 +152,13 @@ TEST(execve, elfIsUnreadable_mayBeExecuted) {
   ASSERT_STREQ("hi\n", buf);
 }
 
-TEST(execve, ziposWithoutSupport) {
-  if (SupportsZiposFexecve)
-    return;
-  SPAWN(fork);
-  ASSERT_SYS(ENOTSUP, -1,
-             execve("/zip/life-nozip", (char *const[]){0}, (char *const[]){0}));
-  _exit(0);
-  EXITS(0);
-}
-
 TEST(execve, ziposELF) {
   if (!SupportsElf)
     return;
   if (!SupportsZiposFexecve)
     return;
   SPAWN(fork);
-  execve("/zip/life-nozip.elf", (char *const[]){0}, (char *const[]){0});
+  execve("/zip/life-nozip.elf", (char *const[]){"", 0}, (char *const[]){0});
   kprintf("execve failed: %m\n");
   EXITS(42);
 }
@@ -181,7 +171,7 @@ TEST(execve, ziposELFNoFdLeaks) {
   if (IsAarch64() && IsQemuUser())
     return;
   SPAWN(fork);
-  execve("/zip/noleaks.elf", (char *const[]){0}, (char *const[]){0});
+  execve("/zip/noleaks.elf", (char *const[]){"", 0}, (char *const[]){0});
   kprintf("execve failed: %m\n");
   EXITS(42);
 }

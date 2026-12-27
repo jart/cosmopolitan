@@ -155,8 +155,11 @@ DOWNLOAD := $(shell build/download-cosmocc.sh $(COSMOCC) 5.1.0 5b315854a1700760d
 
 IGNORE := $(shell $(MKDIR) $(TMPDIR))
 
-ifeq ($(ARCH), x86_64)
+ifeq ($(ARCH),x86_64)
 ifeq ($(UNAME_M),aarch64)
+EMULATE = blink
+endif
+ifeq ($(UNAME_M),arm64)
 EMULATE = blink
 endif
 endif
