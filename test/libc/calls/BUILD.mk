@@ -36,7 +36,9 @@ TEST_LIBC_CALLS_DIRECTDEPS =							\
 	LIBC_MEM								\
 	LIBC_NEXGEN32E								\
 	LIBC_NT_BCRYPTPRIMITIVES						\
+	LIBC_NT_IPHLPAPI							\
 	LIBC_NT_KERNEL32							\
+	LIBC_NT_WS2_32								\
 	LIBC_PROC								\
 	LIBC_RUNTIME								\
 	LIBC_SOCK								\
