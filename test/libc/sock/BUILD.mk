@@ -73,6 +73,9 @@ o/$(MODE)/test/libc/sock/pollfd_test.runs		\
 o/$(MODE)/test/libc/sock/getpeername_test.runs:		\
 		private .PLEDGE = inet
 
+o/$(MODE)/test/libc/sock/getifaddrs_test.runs:		\
+		private .SANDBOXED = 0
+
 o/$(MODE)/test/libc/sock/sendrecvmsg_test.runs:		\
 		private .PLEDGE = inet recvfd sendfd
 
