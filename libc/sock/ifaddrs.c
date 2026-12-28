@@ -146,27 +146,26 @@ static int getifaddrs_linux_ip6(struct ifconf *conf) {
  * @see tool/viz/getifaddrs.c for example code
  */
 int getifaddrs(struct ifaddrs **out_ifpp) {
-  int rc = 0;
+  int rc = -1;
   int fd, fd6 = -1;
   if ((fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)) != -1) {
     char *data;
     size_t size;
     if ((data = malloc((size = 16384)))) {
-      struct ifconf conf, confl6;
+      struct ifconf conf;
       conf.ifc_buf = data;
       conf.ifc_len = size;
       if (!ioctl(fd, SIOCGIFCONF, &conf)) {
-        confl6.ifc_buf = data + conf.ifc_len;
-        confl6.ifc_len = size - conf.ifc_len;
         if (IsLinux()) {
-          rc = getifaddrs_linux_ip6(&confl6);
+          struct ifconf confl6;
+          confl6.ifc_buf = data + conf.ifc_len;
+          confl6.ifc_len = size - conf.ifc_len;
+          if ((rc = getifaddrs_linux_ip6(&confl6)))
+            return rc;
+          conf.ifc_len += confl6.ifc_len;
         }
-        if (rc)
-          return rc;
-        conf.ifc_len += confl6.ifc_len;
 
         struct ifaddrs *res = 0;
-        rc = -1;
         for (struct ifreq *ifr = (struct ifreq *)data;
              (char *)ifr < data + conf.ifc_len; ++ifr) {
           uint16_t family = ifr->ifr_addr.sa_family;
