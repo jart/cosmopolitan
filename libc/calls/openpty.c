@@ -54,7 +54,7 @@ static int openpty_impl(int *mfd, int *sfd, char *name,
     RETURN_ON_ERROR(grantpt(m));
     RETURN_ON_ERROR(unlockpt(m));
     RETURN_ON_ERROR(_ptsname(m, t.sname, sizeof(t.sname)));
-    RETURN_ON_ERROR((s = sys_openat(AT_FDCWD, t.sname, O_RDWR, 0)));
+    RETURN_ON_ERROR((s = sys_openat(AT_FDCWD, t.sname, O_RDWR | O_NOCTTY, 0)));
   } else {
     RETURN_ON_ERROR(sys_ioctl(m, PTMGET, &t));
     close(m);
