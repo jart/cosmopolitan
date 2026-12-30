@@ -1519,64 +1519,72 @@ __privileged static void AllowIoctlTty(struct Filter *f) {
   AppendFilter(f, PLEDGE(fragment));
 }
 
-// The level argument of setsockopt() must be one of:
+// The level and optname arguments of setsockopt() must be one of:
 //
-//   - SOL_IP     (0)
 //   - SOL_SOCKET (1)
-//   - SOL_TCP    (6)
-//   - SOL_IPV6   (41)
+//     - SO_REUSEADDR         (0x02)
+//     - SO_TYPE              (0x03)
+//     - SO_ERROR             (0x04)
+//     - SO_DONTROUTE         (0x05)
+//     - SO_BROADCAST         (0x06)
+//     - SO_KEEPALIVE         (0x09)
+//     - SO_REUSEPORT         (0x0f)
+//     - SO_RCVTIMEO          (0x14)
+//     - SO_SNDTIMEO          (0x15)
+//   - SOL_TCP (6)
+//     - TCP_NODELAY          (0x01)
+//     - TCP_CORK             (0x03)
+//     - TCP_KEEPIDLE         (0x04)
+//     - TCP_KEEPINTVL        (0x05)
+//     - TCP_QUICKACK         (0x0c)
+//     - TCP_FASTOPEN         (0x17)
+//     - TCP_FASTOPEN_CONNECT (0x1e)
+//   - SOL_IP (0)
+//     - IP_RECVERR           (0x0b)
+//     - IP_RECVTTL           (0x0c)
+//   - SOL_IPV6 (41)
+//     - IPV6_V6ONLY          (0x1a)
 //
-// The optname argument of setsockopt() must be one of:
-//
-//   - TCP_NODELAY          (0x01)
-//   - TCP_CORK             (0x03)
-//   - TCP_KEEPIDLE         (0x04)
-//   - TCP_KEEPINTVL        (0x05)
-//   - SO_TYPE              (0x03)
-//   - SO_ERROR             (0x04)
-//   - SO_DONTROUTE         (0x05)
-//   - SO_BROADCAST         (0x06)
-//   - SO_REUSEPORT         (0x0f)
-//   - SO_REUSEADDR         (0x02)
-//   - SO_KEEPALIVE         (0x09)
-//   - SO_RCVTIMEO          (0x14)
-//   - SO_SNDTIMEO          (0x15)
-//   - IP_RECVTTL           (0x0c)
-//   - IP_RECVERR           (0x0b)
-//   - TCP_FASTOPEN         (0x17)
-//   - TCP_FASTOPEN_CONNECT (0x1e)
-//   - IPV6_V6ONLY          (0x1a)
-//   - TCP_QUICKACK         (0x0c)
+// Option numbers are only meaningful relative to their level, so each
+// level needs its own list. For example, IPV6_V6ONLY has the same number
+// as SO_ATTACH_FILTER.
 //
 __privileged static void AllowSetsockoptRestrict(struct Filter *f) {
+  static const int nr = __NR_linux_setsockopt;
   static const struct sock_filter fragment[] = {
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_linux_setsockopt, 0, 25),
-      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[1])),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 41, 3, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 1, 1, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 6, 0, 19),
-      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[2])),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0c, 16, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x1a, 15, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x06, 14, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0f, 13, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x03, 12, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0c, 11, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x13, 10, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x02, 9, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x09, 8, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x14, 7, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x01, 6, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0b, 5, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x04, 4, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x05, 3, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x17, 2, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x1e, 1, 0),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x15, 0, 1),
-      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
-      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(nr)),
-      /* next filter */
+      /* L0*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 31 - 1),
+      /* L1*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[1])),
+      /* L2*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 1, 6 - 3, 0),   // SOL_SOCKET
+      /* L3*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 6, 16 - 4, 0),  // SOL_TCP
+      /* L4*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 24 - 5, 0),  // SOL_IP
+                                                                  /* L5*/
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 41, 27 - 6, 30 - 6),    // SOL_IPV6
+      /* L6*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[2])),   // SOL_SOCKET
+      /* L7*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x02, 29 - 8, 0),
+      /* L8*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x03, 29 - 9, 0),
+      /* L9*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x04, 29 - 10, 0),
+      /*L10*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x05, 29 - 11, 0),
+      /*L11*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x06, 29 - 12, 0),
+      /*L12*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x09, 29 - 13, 0),
+      /*L13*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0f, 29 - 14, 0),
+      /*L14*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x14, 29 - 15, 0),
+      /*L15*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x15, 29 - 16, 30 - 16),
+      /*L16*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[2])),  // SOL_TCP
+      /*L17*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x01, 29 - 18, 0),
+      /*L18*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x03, 29 - 19, 0),
+      /*L19*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x04, 29 - 20, 0),
+      /*L20*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x05, 29 - 21, 0),
+      /*L21*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0c, 29 - 22, 0),
+      /*L22*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x17, 29 - 23, 0),
+      /*L23*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x1e, 29 - 24, 30 - 24),
+      /*L24*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[2])),  // SOL_IP
+      /*L25*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0b, 29 - 26, 0),
+      /*L26*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0c, 29 - 27, 30 - 27),
+      /*L27*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[2])),  // SOL_IPV6
+      /*L28*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x1a, 29 - 29, 30 - 29),
+      /*L29*/ BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+      /*L30*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(nr)),
+      /*L31*/ /* next filter */
   };
   AppendFilter(f, PLEDGE(fragment));
 }
@@ -1789,12 +1797,12 @@ __privileged static void AllowOpenatWriteonly(struct Filter *f) {
   AppendFilter(f, PLEDGE(fragment));
 }
 
-// If the flags parameter of open() has one of:
+// The flags parameter of open() must have one of:
 //
 //   - O_CREAT     (000000100)
 //   - __O_TMPFILE (020000000)
 //
-// Then the mode parameter must not have:
+// And the mode parameter must not have:
 //
 //   - S_ISVTX (01000 sticky)
 //   - S_ISGID (02000 setgid)
@@ -1807,8 +1815,8 @@ __privileged static void AllowOpenCreatonly(struct Filter *f) {
       /* L2*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 000000100),
       /* L3*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 000000100, 7 - 4, 0),
       /* L4*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[1])),
-      /* L5*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 020200000),
-      /* L6*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 020200000, 0, 10 - 7),
+      /* L5*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 020000000),
+      /* L6*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 020000000, 0, 11 - 7),
       /* L7*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[2])),
       /* L8*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 07000),
       /* L9*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 1),
@@ -1819,12 +1827,12 @@ __privileged static void AllowOpenCreatonly(struct Filter *f) {
   AppendFilter(f, PLEDGE(fragment));
 }
 
-// If the flags parameter of openat() has one of:
+// The flags parameter of openat() must have one of:
 //
 //   - O_CREAT     (000000100)
 //   - __O_TMPFILE (020000000)
 //
-// Then the mode parameter must not have:
+// And the mode parameter must not have:
 //
 //   - S_ISVTX (01000 sticky)
 //   - S_ISGID (02000 setgid)
@@ -1837,8 +1845,8 @@ __privileged static void AllowOpenatCreatonly(struct Filter *f) {
       /* L2*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 000000100),
       /* L3*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 000000100, 7 - 4, 0),
       /* L4*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[2])),
-      /* L5*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 020200000),
-      /* L6*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 020200000, 0, 10 - 7),
+      /* L5*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 020000000),
+      /* L6*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 020000000, 0, 11 - 7),
       /* L7*/ BPF_STMT(BPF_LD | BPF_W | BPF_ABS, OFF(args[3])),
       /* L8*/ BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 07000),
       /* L9*/ BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 1),

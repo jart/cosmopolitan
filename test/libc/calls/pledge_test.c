@@ -44,6 +44,7 @@
 #include "libc/sysv/consts/f.h"
 #include "libc/sysv/consts/fio.h"
 #include "libc/sysv/consts/ipproto.h"
+#include "libc/sysv/consts/ipv6.h"
 #include "libc/sysv/consts/map.h"
 #include "libc/sysv/consts/nrlinux.h"
 #include "libc/sysv/consts/o.h"
@@ -53,6 +54,7 @@
 #include "libc/sysv/consts/so.h"
 #include "libc/sysv/consts/sock.h"
 #include "libc/sysv/consts/sol.h"
+#include "libc/sysv/consts/tcp.h"
 #include "libc/testlib/ezbench.h"
 #include "libc/testlib/subprocess.h"
 #include "libc/testlib/testlib.h"
@@ -369,6 +371,13 @@ TEST(pledge, inet_forbidsOtherSockets) {
     ASSERT_SYS(0, 6, socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP));
     ASSERT_SYS(0, 7, socket(AF_INET6, SOCK_DGRAM | SOCK_NONBLOCK, IPPROTO_UDP));
     ASSERT_SYS(0, 0, setsockopt(3, SOL_SOCKET, SO_BROADCAST, &yes, 4));
+    ASSERT_SYS(0, 0, setsockopt(5, SOL_TCP, TCP_NODELAY, &yes, 4));
+    ASSERT_SYS(0, 0, setsockopt(6, SOL_IPV6, IPV6_V6ONLY, &yes, 4));
+    // option numbers allowed at one level mustn't be allowed at others
+    if (IsLinux()) {
+      ASSERT_SYS(EPERM, -1, setsockopt(3, SOL_SOCKET, 26, &yes, 4));
+      ASSERT_SYS(EPERM, -1, setsockopt(5, SOL_TCP, 19, &yes, 4));
+    }
     ASSERT_SYS(EPERM, -1, socket(AF_UNIX, SOCK_STREAM, 0));
     ASSERT_SYS(EPERM, -1, socket(AF_BLUETOOTH, SOCK_DGRAM, IPPROTO_UDP));
     ASSERT_SYS(EPERM, -1, socket(AF_INET, SOCK_RAW, IPPROTO_UDP));
@@ -521,6 +530,14 @@ TEST(pledge, open_cpath) {
     umask(omask);
     // make sure open() can't apply the setuid bit
     ASSERT_SYS(EPERM, -1, open("bar", O_WRONLY | O_TRUNC | O_CREAT, 04644));
+    // make sure cpath doesn't imply rpath or wpath
+    ASSERT_SYS(EPERM, -1, open("foo", O_RDONLY));
+    ASSERT_SYS(EPERM, -1, open("foo", O_WRONLY));
+    ASSERT_SYS(EPERM, -1, open("foo", O_RDWR));
+    ASSERT_SYS(EPERM, -1, open(".", O_RDONLY | O_DIRECTORY));
+    // make sure anonymous files can be created, but not setuid ones
+    ASSERT_SYS(0, 4, open(".", O_RDWR | _O_TMPFILE | O_DIRECTORY, 0644));
+    ASSERT_SYS(EPERM, -1, open(".", O_RDWR | _O_TMPFILE | O_DIRECTORY, 04644));
     _Exit(0);
   }
   EXPECT_NE(-1, wait(&ws));
