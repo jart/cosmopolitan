@@ -19,6 +19,7 @@
 #include "libc/stdio/syscall.h"
 #include "libc/calls/calls.h"
 #include "libc/errno.h"
+#include "libc/intrin/strace.h"
 #include "libc/stdio/rand.h"
 
 /**
@@ -32,6 +33,7 @@
 long syscall(long number, ...) {
   switch (number) {
     default:
+      STRACE("syscall(%#lx) → -1 ENOSYS", number);
       errno = ENOSYS;
       return -1;
     case SYS_gettid:
