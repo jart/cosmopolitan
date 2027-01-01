@@ -29,7 +29,9 @@
 #include "libc/sysv/consts/ipproto.h"
 #include "libc/sysv/consts/limits.h"
 #include "libc/sysv/consts/poll.h"
+#include "libc/sysv/consts/so.h"
 #include "libc/sysv/consts/sock.h"
+#include "libc/sysv/consts/sol.h"
 #include "libc/testlib/subprocess.h"
 #include "libc/testlib/testlib.h"
 #include "libc/thread/thread.h"
@@ -146,4 +148,35 @@ TEST(connect, nonblocking) {
   WAIT(exit, 0);
 
   munmap(sem, sizeof(unsigned));
+}
+
+TEST(connect, nonblockingRefused_soErrorIsErrno) {
+  // elsewhere getsockopt() still returns the host's own number
+  if (!IsLinux() && !IsWindows())
+    return;
+  uint32_t addrsize = sizeof(struct sockaddr_in);
+  struct sockaddr_in addr = {
+      .sin_family = AF_INET,
+      .sin_addr.s_addr = htonl(0x7f000001),
+  };
+  // a port that's bound but not listening refuses connections
+  ASSERT_SYS(0, 3, socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
+  ASSERT_SYS(0, 0, bind(3, (struct sockaddr *)&addr, sizeof(addr)));
+  ASSERT_SYS(0, 0, getsockname(3, (struct sockaddr *)&addr, &addrsize));
+  ASSERT_SYS(0, 4, socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, IPPROTO_TCP));
+  ASSERT_EQ(-1, connect(4, (struct sockaddr *)&addr, sizeof(addr)));
+  // a loopback connection may be refused at once
+  if (errno != ECONNREFUSED) {
+    ASSERT_EQ(EINPROGRESS, errno);
+    struct pollfd pfd = {4, POLLOUT};
+    ASSERT_EQ(1, poll(&pfd, 1, -1));
+    int err = 0;
+    uint32_t len = sizeof(err);
+    ASSERT_EQ(0, getsockopt(4, SOL_SOCKET, SO_ERROR, &err, &len));
+    ASSERT_EQ(ECONNREFUSED, err);
+    ASSERT_EQ(sizeof(err), len);
+  }
+  errno = 0;
+  ASSERT_SYS(0, 0, close(4));
+  ASSERT_SYS(0, 0, close(3));
 }

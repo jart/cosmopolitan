@@ -19,6 +19,7 @@
 #include "libc/calls/internal.h"
 #include "libc/calls/struct/sigset.internal.h"
 #include "libc/dce.h"
+#include "libc/nt/enum/filemovemethod.h"
 #include "libc/nt/errors.h"
 #include "libc/nt/events.h"
 #include "libc/nt/files.h"
@@ -80,11 +81,19 @@ textwindows int IsWindowsExecutable(int64_t handle, const char16_t *path) {
   intptr_t hEvent;
   if ((hEvent = CreateEventTls())) {
     uint32_t got;
+    int64_t pos;
     struct NtOverlapped overlap = {.hEvent = hEvent};
+    // on a handle opened for synchronous i/o, windows moves the file
+    // position past an overlapped read too, and the position is shared
+    // with every process holding the handle, such as a standard input
+    // redirected from this file, whose next reader would lose 2 bytes
+    bool32 havepos = SetFilePointerEx(handle, 0, &pos, kNtFileCurrent);
     if (!ReadFile(handle, buf, 2, &got, &overlap) &&
         GetLastError() == kNtErrorIoPending) {
       GetOverlappedResult(handle, &overlap, &got, true);
     }
+    if (havepos)
+      SetFilePointerEx(handle, pos, 0, kNtFileBegin);
     CloseEventTls(hEvent);
   }
   ALLOW_SIGNALS;
