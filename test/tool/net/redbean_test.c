@@ -31,6 +31,7 @@
 #include "libc/str/str.h"
 #include "libc/sysv/consts/af.h"
 #include "libc/sysv/consts/auxv.h"
+#include "libc/sysv/consts/iff.h"
 #include "libc/sysv/consts/inaddr.h"
 #include "libc/sysv/consts/ipproto.h"
 #include "libc/sysv/consts/o.h"
@@ -141,11 +142,14 @@ char *SendHttpRequest6(const char *s) {
 bool FindLinkLocalIp6(char name[64], uint8_t ip[16], uint32_t *scope) {
   struct ifaddrs *ifa, *ifp;
   bool found = false;
+  // prefer loopback and ignore tunnels, e.g. utun on macos, since they
+  // have link-local addresses that can't be reached from the same host
   if (getifaddrs(&ifp) == -1)
     return false;
   for (ifa = ifp; ifa; ifa = ifa->ifa_next) {
     if (ifa->ifa_name && ifa->ifa_addr &&
-        ifa->ifa_addr->sa_family == AF_INET6) {
+        ifa->ifa_addr->sa_family == AF_INET6 &&
+        (ifa->ifa_flags & IFF_UP) && !(ifa->ifa_flags & IFF_POINTOPOINT)) {
       struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)ifa->ifa_addr;
       if (sin6->sin6_scope_id && sin6->sin6_addr.s6_addr[0] == 0xfe &&
           (sin6->sin6_addr.s6_addr[1] & 0xc0) == 0x80) {
@@ -153,7 +157,8 @@ bool FindLinkLocalIp6(char name[64], uint8_t ip[16], uint32_t *scope) {
         memcpy(ip, sin6->sin6_addr.s6_addr, 16);
         *scope = sin6->sin6_scope_id;
         found = true;
-        break;
+        if (ifa->ifa_flags & IFF_LOOPBACK)
+          break;
       }
     }
   }
