@@ -60,9 +60,7 @@
 #include "libc/sysv/errno.h"
 #include "libc/sysv/pib.h"
 
-/* Maximum number of unicast addresses handled for each interface */
-#define MAX_UNICAST_ADDR 32
-#define MAX_NAME_CLASH   ((int)('z' - 'a')) /* Allow a..z */
+#define MAX_NAME_CLASH ((int)('z' - 'a')) /* Allow a..z */
 
 __msabi extern typeof(__sys_ioctlsocket_nt) *const __imp_ioctlsocket;
 
@@ -72,6 +70,11 @@ static struct HostAdapterInfoNode {
   struct sockaddr unicast;
   struct sockaddr netmask;
   struct sockaddr broadcast;
+  uint16_t ifindex6;  /* Interface index */
+  uint16_t flags6;    /* Flags */
+  uint8_t scope6;     /* Addr scope */
+  uint8_t prefixlen6; /* Prefix length */
+  struct in6_addr addr6;
   short flags;
 } *__hostInfo;
 
@@ -150,14 +153,16 @@ static textwindows void freeHostInfo(void) {
 }
 
 /* Given a short adapter name, look into __hostInfo to see if there is
- * an adapter with the same name. Returns the pointer to the HostAdapterInfoNode
- * if found, or NULL if not found
+ * an adapter with the same name, and an address of the given family unless
+ * it's AF_UNSPEC. Returns the pointer to the HostAdapterInfoNode if found,
+ * or NULL if not found
  */
 static textwindows struct HostAdapterInfoNode *findAdapterByName(
-    const char *name) {
+    const char *name, int family) {
   struct HostAdapterInfoNode *node = __hostInfo;
   while (node) {
-    if (!strncmp(name, node->name, IFNAMSIZ)) {
+    if (!strncmp(name, node->name, IFNAMSIZ) &&
+        (family == AF_UNSPEC || node->unicast.sa_family == family)) {
       return node;
     }
     node = node->next;
@@ -165,11 +170,26 @@ static textwindows struct HostAdapterInfoNode *findAdapterByName(
   return NULL;
 }
 
+/* Appends a letter to the name if it's already used by another interface,
+ * e.g. 'Ethernet_1' -> 'Ethernet_1a'. The name must be at most IFNAMSIZ-2
+ * chars long. Returns false if the conflict can't be resolved
+ */
+static textwindows bool makeNameUnique(char name[IFNAMSIZ]) {
+  size_t len = strlen(name);
+  for (int i = 0; i < MAX_NAME_CLASH; ++i) {
+    if (!findAdapterByName(name, AF_UNSPEC))
+      return true;
+    name[len] = 'a' + i;
+    name[len + 1] = '\0';
+  }
+  errno = EEXIST;
+  return false;
+}
+
 /* Creates a new HostAdapterInfoNode object, initializes it from
- * the given adapter, unicast address and address prefixes
+ * the given adapter and unicast address
  * and insert it in the __hostInfo.
- * Increments the pointers to the unicast addresses and
- * the address prefixes
+ * Increments the pointer to the unicast addresses
  * Returns NULL if an error occurred or the newly created
  * HostAdapterInfoNode object (last in the list)
  */
@@ -179,16 +199,12 @@ static textwindows struct HostAdapterInfoNode *appendHostInfo(
     const struct NtIpAdapterAddresses
         *aa, /* Top level adapter object being processed */
     struct NtIpAdapterUnicastAddress *
-        *ptrUA, /* Ptr to ptr to unicast address list node */
-    struct NtIpAdapterPrefix *
-        *ptrAP,  /* Ptr to ptr to Adapter prefix list node */
-    int count) { /* count is used to create a unique name in case of alias */
+        *ptrUA,    /* Ptr to ptr to unicast address list node */
+    int *ip4cnt) { /* count is used to create a unique name in case of alias */
 
-  struct HostAdapterInfoNode *temp;
   struct HostAdapterInfoNode *node;
   uint32_t ip, netmask, broadcast;
   struct sockaddr_in *a;
-  int attemptNum;
 
   if (!_weaken(calloc) || !(node = _weaken(calloc)(1, sizeof(*node)))) {
     errno = ENOMEM;
@@ -197,44 +213,25 @@ static textwindows struct HostAdapterInfoNode *appendHostInfo(
 
   memcpy(node->name, baseName, IFNAMSIZ);
 
-  /* Are there more than a single unicast address ? */
-  if (count > 0 || ((*ptrUA)->Next != NULL)) {
-    /* Yes, compose it using <baseName>:<count> */
+  /* Are there more than a single IPv4 unicast address ? */
+  if (*ip4cnt > 0) {
+    /* Yes, compose it using <baseName>:<ip4cnt> */
     size_t nameLen = strlen(node->name);
     if (nameLen + 2 > IFNAMSIZ - 2) {
       /* Appending the ":x" will exceed the size, need to chop the end */
       nameLen -= 2;
     }
     node->name[nameLen - 2] = ':';
-    node->name[nameLen - 1] = '0' + count;
+    node->name[nameLen - 1] = '0' + *ip4cnt;
     node->name[nameLen] = '\0';
-  }
 
-  /* Is there a name clash with other interfaces? */
-  for (attemptNum = 0; attemptNum < MAX_NAME_CLASH; ++attemptNum) {
-    temp = findAdapterByName(node->name);
-    if (!temp) {
-      break;
-    } else {
-      /* Yes, this name has been already used, append an extra
-       * character to resolve conflict. Note since the max length
-       * of the string now is IFNAMSIZ-2, we have just enough space for this.
-       * E.g. 'Ethernet_1' -> 'Ethernet_1a'
-       */
-      size_t pos = strlen(node->name);
-      node->name[pos] = 'a' + attemptNum;
-      node->name[pos + 1] = '\0';
-      /* Try again */
+    /* Is there a name clash with other interfaces? */
+    if (!makeNameUnique(node->name)) {
+      if (_weaken(free)) {
+        _weaken(free)(node);
+      }
+      return NULL;
     }
-  }
-
-  if (attemptNum == MAX_NAME_CLASH) {
-    /* Cannot resolve the conflict */
-    if (_weaken(free)) {
-      _weaken(free)(node);
-    }
-    errno = EEXIST;
-    return NULL;
   }
 
   /* Finally we got a unique short and friendly name */
@@ -271,58 +268,36 @@ static textwindows struct HostAdapterInfoNode *appendHostInfo(
       node->flags = 0;
   }
 
-  ip = ntohl(
-      ((struct sockaddr_in *)(*ptrUA)->Address.lpSockaddr)->sin_addr.s_addr);
-  netmask = (uint32_t)-1 << (32 - (*ptrUA)->OnLinkPrefixLength);
-  broadcast = (ip & netmask) | (~netmask & -1);
+  int family = ((struct sockaddr_in *)(*ptrUA)->Address.lpSockaddr)->sin_family;
+  if (family == AF_INET) {
+    *ip4cnt += 1;
+    ip = ntohl(
+        ((struct sockaddr_in *)(*ptrUA)->Address.lpSockaddr)->sin_addr.s_addr);
+    netmask = (uint32_t)-1 << (32 - (*ptrUA)->OnLinkPrefixLength);
+    broadcast = (ip & netmask) | (~netmask & -1);
 
-  a = (struct sockaddr_in *)&node->netmask;
-  a->sin_family = AF_INET;
-  a->sin_addr.s_addr = htonl(netmask);
+    a = (struct sockaddr_in *)&node->netmask;
+    a->sin_family = AF_INET;
+    a->sin_addr.s_addr = htonl(netmask);
 
-  a = (struct sockaddr_in *)&node->broadcast;
-  a->sin_family = AF_INET;
-  a->sin_addr.s_addr = htonl(broadcast);
-
-  /* Process the prefix and extract the netmask and broadcast */
-  /* According to the doc:
-   *
-   *     On Windows Vista and later, the linked IP_ADAPTER_PREFIX
-   *     structures pointed to by the FirstPrefix member include three
-   *     IP adapter prefixes for each IP address assigned to the
-   *     adapter. These include the host IP address prefix, the subnet
-   *     IP address prefix, and the subnet broadcast IP address prefix.
-   *     In addition, for each adapter there is a multicast address
-   *     prefix and a broadcast address prefix.
-   *                   -Source: MSDN on IP_ADAPTER_ADDRESSES_LH
-   *
-   * For example, interface "Ethernet", with 2 unicast addresses:
-   *
-   *  - 192.168.1.84
-   *  - 192.168.5.99
-   *
-   * The Prefix list has 8 elements:
-   *
-   *  #1: 192.168.1.0/24      <- Network, use the PrefixLength for netmask
-   *  #2: 192.168.1.84/32     <- Host IP
-   *  #3: 192.168.1.255/32    <- Subnet broadcast
-   *
-   *  #4: 192.168.5.0/24      <- Network
-   *  #5: 192.168.5.99/32     <- Host IP
-   *  #6: 192.168.5.255/32    <- Subnet broadcast
-   *
-   *  #7: 224.0.0.0/4         <- Multicast
-   *  #8: 255.255.255.255/32  <- Broadcast
-   */
-
-  if (ptrAP && *ptrAP) {
-    *ptrAP = (*ptrAP)->Next; /* skip net ip */
-    if (*ptrAP) {
-      *ptrAP = (*ptrAP)->Next; /* skip host ip */
-      if (*ptrAP) {
-        node->broadcast = *((*ptrAP)->Address.lpSockaddr);
-      }
+    a = (struct sockaddr_in *)&node->broadcast;
+    a->sin_family = AF_INET;
+    a->sin_addr.s_addr = htonl(broadcast);
+  } else if (family == AF_INET6) {
+    node->addr6 =
+        ((struct sockaddr_in6 *)(*ptrUA)->Address.lpSockaddr)->sin6_addr;
+    node->ifindex6 =
+        ((struct sockaddr_in6 *)(*ptrUA)->Address.lpSockaddr)->sin6_scope_id;
+    node->prefixlen6 = (*ptrUA)->OnLinkPrefixLength;
+    node->scope6 = 0;
+    if (IN6_IS_ADDR_LINKLOCAL(&node->addr6)) {
+      node->scope6 = 0x20;  // link
+    } else if (IN6_IS_ADDR_SITELOCAL(&node->addr6)) {
+      node->scope6 = 0x40;  // site
+    } else if (IN6_IS_ADDR_LOOPBACK(&node->addr6)) {
+      node->scope6 = 0x10;  // host
     }
+    node->flags6 = 0;  // TODO ipv6 addr flags
   }
 
   *ptrUA = (*ptrUA)->Next;
@@ -342,17 +317,15 @@ static textwindows int createHostInfo(
   static bool once;
   struct NtIpAdapterAddresses *aa;
   struct NtIpAdapterUnicastAddress *ua;
-  struct NtIpAdapterPrefix *ap;
   struct HostAdapterInfoNode *node = NULL;
   char baseName[IFNAMSIZ];
-  int count, i;
+  int ip4cnt, i;
   /* __hostInfo must be empty */
   unassert(__hostInfo == NULL);
   for (aa = firstAdapter; aa; aa = aa->Next) {
-    /* Skip all the interfaces with no address and the ones that are not AF_INET
+    /* Skip all the interfaces with no address
      */
-    if (!aa->FirstUnicastAddress ||
-        aa->FirstUnicastAddress->Address.lpSockaddr->sa_family != AF_INET) {
+    if (!aa->FirstUnicastAddress) {
       continue;
     }
     /* Use max IFNAMSIZ-1 chars, leave the last char for eventual conflicts */
@@ -365,9 +338,13 @@ static textwindows int createHostInfo(
       if (!baseName[i])
         break;
     }
-    for (count = 0, ua = aa->FirstUnicastAddress, ap = aa->FirstPrefix;
-         (ua != NULL) && (count < MAX_UNICAST_ADDR); ++count) {
-      node = appendHostInfo(node, baseName, aa, &ua, &ap, count);
+    /* All the addresses of an adapter share its name, so it must be unique */
+    if (!makeNameUnique(baseName))
+      goto err;
+    ua = aa->FirstUnicastAddress;
+    ip4cnt = 0;
+    while (ua != NULL) {
+      node = appendHostInfo(node, baseName, aa, &ua, &ip4cnt);
       if (!node)
         goto err;
       if (!__hostInfo) {
@@ -377,11 +354,6 @@ static textwindows int createHostInfo(
         }
       }
     }
-    /* Note: do we need to process the remaining adapter prefix?
-     *      ap       - points to broadcast addr
-     *      ap->Next - points to interface multicast addr
-     * Ignoring them for now
-     */
   }
   return 0;
 err:
@@ -394,9 +366,9 @@ static textwindows int readAdapterAddresses(void) {
   struct NtIpAdapterAddresses *aa = NULL;
   /*
    * Calculate the required data size
-   * Note: alternatively you can use AF_UNSPEC to also return IPv6 interfaces
+   * Note: AF_UNSPEC return both IPv4 and IPv6 interfaces
    */
-  rc = GetAdaptersAddresses(AF_INET,
+  rc = GetAdaptersAddresses(AF_UNSPEC,
                             kNtGaaFlagSkipAnycast | kNtGaaFlagSkipMulticast |
                                 kNtGaaFlagSkipDnsServer |
                                 kNtGaaFlagIncludePrefix,
@@ -413,7 +385,7 @@ static textwindows int readAdapterAddresses(void) {
     goto err;
   }
   /* Re-run GetAdaptersAddresses this time with a valid buffer */
-  rc = GetAdaptersAddresses(AF_INET,
+  rc = GetAdaptersAddresses(AF_UNSPEC,
                             kNtGaaFlagSkipAnycast | kNtGaaFlagSkipMulticast |
                                 kNtGaaFlagSkipDnsServer |
                                 kNtGaaFlagIncludePrefix,
@@ -447,8 +419,19 @@ static textwindows int ioctl_siocgifconf_nt(int fd, struct ifconf *ifc) {
   for (ptr = ifc->ifc_req, node = __hostInfo;
        (((char *)(ptr + 1) - ifc->ifc_buf) < ifc->ifc_len) && node;
        ptr++, node = node->next) {
+    bzero(ptr, sizeof(struct ifreq));
     memcpy(ptr->ifr_name, node->name, IFNAMSIZ);
-    memcpy(&ptr->ifr_addr, &node->unicast, sizeof(struct sockaddr));
+    int family = node->unicast.sa_family;
+    if (family == AF_INET) {
+      memcpy(&ptr->ifr_addr, &node->unicast, sizeof(struct sockaddr));
+    } else if (family == AF_INET6) {
+      ptr->ifr_ifru.in6.sa_family = AF_INET6;
+      ptr->ifr6_ifindex = node->ifindex6;
+      ptr->ifr6_flags = node->flags6;
+      ptr->ifr6_scope = node->scope6;
+      ptr->ifr6_prefixlen = node->prefixlen6;
+      memcpy(&ptr->ifr6_addr, &node->addr6, sizeof(struct in6_addr));
+    }
   }
   ifc->ifc_len = (char *)ptr - ifc->ifc_buf;
   return 0;
@@ -459,7 +442,7 @@ static textwindows int ioctl_siocgifconf_nt(int fd, struct ifconf *ifc) {
  */
 static textwindows int ioctl_siocgifaddr_nt(int fd, struct ifreq *ifr) {
   struct HostAdapterInfoNode *node;
-  node = findAdapterByName(ifr->ifr_name);
+  node = findAdapterByName(ifr->ifr_name, AF_INET);
   if (!node)
     return ebadf();
   memcpy(&ifr->ifr_addr, &node->unicast, sizeof(struct sockaddr));
@@ -469,7 +452,7 @@ static textwindows int ioctl_siocgifaddr_nt(int fd, struct ifreq *ifr) {
 /* Performs the SIOCGIFFLAGS operation */
 static textwindows int ioctl_siocgifflags_nt(int fd, struct ifreq *ifr) {
   struct HostAdapterInfoNode *node;
-  node = findAdapterByName(ifr->ifr_name);
+  node = findAdapterByName(ifr->ifr_name, AF_UNSPEC);
   if (!node)
     return ebadf();
   ifr->ifr_flags = node->flags;
@@ -479,7 +462,7 @@ static textwindows int ioctl_siocgifflags_nt(int fd, struct ifreq *ifr) {
 /* Performs the SIOCGIFNETMASK operation */
 static textwindows int ioctl_siocgifnetmask_nt(int fd, struct ifreq *ifr) {
   struct HostAdapterInfoNode *node;
-  node = findAdapterByName(ifr->ifr_name);
+  node = findAdapterByName(ifr->ifr_name, AF_INET);
   if (!node)
     return ebadf();
   memcpy(&ifr->ifr_netmask, &node->netmask, sizeof(struct sockaddr));
@@ -491,7 +474,7 @@ static textwindows int ioctl_siocgifnetmask_nt(int fd, struct ifreq *ifr) {
  */
 static textwindows int ioctl_siocgifbrdaddr_nt(int fd, struct ifreq *ifr) {
   struct HostAdapterInfoNode *node;
-  node = findAdapterByName(ifr->ifr_name);
+  node = findAdapterByName(ifr->ifr_name, AF_INET);
   if (!node)
     return ebadf();
   memcpy(&ifr->ifr_broadaddr, &node->broadcast, sizeof(struct sockaddr));
